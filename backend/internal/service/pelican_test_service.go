@@ -86,7 +86,7 @@ func pelicanTestRequested(c *gin.Context) bool {
 }
 
 func createPelicanClaudePayload(modelID, prompt, reasoningEffort string) (map[string]any, error) {
-	payload, err := createTestPayload(modelID)
+	payload, err := createTestPayload(modelID, prompt)
 	if err != nil {
 		return nil, err
 	}

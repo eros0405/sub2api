@@ -7,7 +7,7 @@ import (
 )
 
 func TestPelicanPayloadsDoNotChangeDefaultAccountTestPayloads(t *testing.T) {
-	defaultClaude, err := createTestPayload("claude-sonnet-4-6")
+	defaultClaude, err := createTestPayload("claude-sonnet-4-6", "")
 	require.NoError(t, err)
 	defaultMessages, ok := defaultClaude["messages"].([]map[string]any)
 	require.True(t, ok)

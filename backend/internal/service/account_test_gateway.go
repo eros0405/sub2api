@@ -94,7 +94,7 @@ func (s *AccountTestService) testGatewayAccountConnection(c *gin.Context, select
 	case domain.PlatformGatewayOpenAI:
 		return probe.testOpenAIAccountConnection(c, route.account, route.model, prompt, AccountTestModeDefault)
 	case domain.PlatformGatewayAnthropic:
-		return probe.testClaudeAccountConnection(c, route.account, route.model)
+		return probe.testClaudeAccountConnection(c, route.account, route.model, prompt)
 	case domain.PlatformGatewayGemini:
 		return probe.testGeminiAccountConnection(c, route.account, route.model, prompt)
 	default:
