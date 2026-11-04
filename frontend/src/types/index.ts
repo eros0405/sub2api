@@ -2661,6 +2661,8 @@ export interface AccountUsageSummary {
   avg_duration_ms: number
   total_upstream_errors?: number | null // Absent when ops monitoring is disabled
   today_upstream_errors?: number | null
+  avg_ttft_ms: number
+  avg_otps: number
   today: {
     date: string
     cost: number

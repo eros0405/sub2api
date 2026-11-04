@@ -360,8 +360,10 @@ type AccountUsageSummary struct {
 	AvgDailyTokens    float64 `json:"avg_daily_tokens"`
 	AvgDurationMs     float64 `json:"avg_duration_ms"`
 	// 上游错误次数；运维监控关闭时为 nil。
-	TotalUpstreamErrors *int64 `json:"total_upstream_errors,omitempty"`
-	TodayUpstreamErrors *int64 `json:"today_upstream_errors,omitempty"`
+	TotalUpstreamErrors *int64  `json:"total_upstream_errors,omitempty"`
+	TodayUpstreamErrors *int64  `json:"today_upstream_errors,omitempty"`
+	AvgTTFTMs           float64 `json:"avg_ttft_ms"` // 平均首 token 耗时，无样本为 0
+	AvgOTPS             float64 `json:"avg_otps"`    // 平均输出 token/秒，无样本为 0
 	Today               *struct {
 		Date     string  `json:"date"`
 		Cost     float64 `json:"cost"`
