@@ -108,13 +108,21 @@ func (s *OpenAIGatewayService) handleOpenAIAccountUpstreamError(ctx context.Cont
 	// (全站过载时 headroom 兜底不摘空池)。仍返回 false 保持"请求级现象"原语义,
 	// 只额外记一次窗口样本;pool 模式由请求级重试预算兜底,跳过。
 	if account != nil && account.Platform == PlatformOpenAI && isOpenAIRequestScopedCapacityShed("", responseBody) {
+		// An explicit model-scoped rule overrides the default retry policy without
+		// turning a request-level overload into an account-wide health failure.
+		model := firstRequestedModel(canonicalModel)
+		if s != nil && s.rateLimitService != nil && model != "" && account.IsTempUnschedulableEnabled() {
+			ruleBody := openAICapacityShedRuleBody(responseBody)
+			matches := matchTempUnschedulableRules(account, statusCode, ruleBody)
+			if len(matches) > 0 && matches[0].rule.Scope == TempUnschedScopeModel {
+				stateCtx, cancel := openAIAccountStateContext(ctx)
+				defer cancel()
+				return s.rateLimitService.HandleTempUnschedulable(stateCtx, account, statusCode, ruleBody, model)
+			}
+		}
 		if s != nil && !account.IsPoolMode() {
 			stateCtx, cancel := openAIAccountStateContext(ctx)
 			defer cancel()
-			model := ""
-			if len(canonicalModel) > 0 {
-				model = canonicalModel[0]
-			}
 			s.maybeTripUpstream5xxBreaker(stateCtx, account, statusCode, model)
 		}
 		return false
