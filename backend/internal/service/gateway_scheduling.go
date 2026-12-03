@@ -231,7 +231,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 							"overflow_concurrency", overflow,
 							"path", "no_load_batch",
 						)
-						return s.newSelectionResult(ctx, account, true, overflowResult.ReleaseFunc, nil)
+						return s.newSelectionResult(ctx, groupID, account, true, overflowResult.ReleaseFunc, nil)
 					}
 				}
 				waitingCount, _ := s.concurrencyService.GetAccountWaitingCount(ctx, account.ID)
@@ -441,7 +441,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 												"overflow_concurrency", overflow,
 												"path", "layer1_5_routing",
 											)
-											return s.newSelectionResult(ctx, stickyAccount, true, overflowResult.ReleaseFunc, nil)
+											return s.newSelectionResult(ctx, groupID, stickyAccount, true, overflowResult.ReleaseFunc, nil)
 										}
 									}
 								}
@@ -673,7 +673,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 								if s.cache != nil {
 									_ = s.cache.RefreshSessionTTL(ctx, derefGroupID(groupID), sessionHash, stickySessionTTL)
 								}
-								return s.newSelectionResult(ctx, account, true, overflowResult.ReleaseFunc, nil)
+								return s.newSelectionResult(ctx, groupID, account, true, overflowResult.ReleaseFunc, nil)
 							}
 						}
 					}
