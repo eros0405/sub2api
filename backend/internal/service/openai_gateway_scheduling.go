@@ -1179,7 +1179,7 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 						"overflow_concurrency", overflow,
 						"path", "openai_no_load_batch",
 					)
-					return s.newAcquiredSelectionResult(ctx, account, overflowResult.ReleaseFunc)
+					return s.newAcquiredSelectionResult(ctx, groupID, account, overflowResult.ReleaseFunc)
 				}
 			}
 			waitingCount, _ := s.concurrencyService.GetAccountWaitingCount(ctx, account.ID)
@@ -1259,7 +1259,7 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 						// 粘性溢出：槽位满时先在放宽上限下再抢一次，抢到就立刻转发，不排队。
 						if overflow := stickyOverflowConcurrency(account.Concurrency, s.stickySessionOverflowSlots(ctx)); overflow > 0 {
 							if overflowResult, overflowErr := s.tryAcquireAccountSlot(ctx, accountID, overflow); overflowErr == nil && overflowResult != nil && overflowResult.Acquired {
-								selection, selectErr := s.newAcquiredSelectionResult(ctx, account, overflowResult.ReleaseFunc)
+								selection, selectErr := s.newAcquiredSelectionResult(ctx, groupID, account, overflowResult.ReleaseFunc)
 								if selectErr != nil {
 									return nil, selectErr
 								}
