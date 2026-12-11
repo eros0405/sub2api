@@ -378,8 +378,9 @@ func (s *OpenAIGatewayService) SelectMediaVideoRequestAccount(
 // first observes a completed video URL. Status may omit model/duration; we fall
 // back to this snapshot, then defaults.
 type GrokVideoPendingBilling struct {
-	WanUnitPrice   *float64 `json:"wan_unit_price,omitempty"`
-	UpstreamTaskID string   `json:"upstream_task_id,omitempty"`
+	AgentPricing   *AgentBillingSnapshot `json:"agent_pricing,omitempty"`
+	WanUnitPrice   *float64              `json:"wan_unit_price,omitempty"`
+	UpstreamTaskID string                `json:"upstream_task_id,omitempty"`
 	// H3 prices requested seconds at submission; later edits cannot reprice a task.
 	MiniMaxH3BaseCost    *float64 `json:"minimax_h3_base_cost,omitempty"`
 	Model                string   `json:"model"`
@@ -1577,6 +1578,13 @@ func writeGrokMediaResponse(c *gin.Context, resp *http.Response, body []byte, fi
 	contentType := strings.TrimSpace(resp.Header.Get("Content-Type"))
 	if contentType == "" {
 		contentType = "application/json"
+	}
+	// This path writes an already-buffered body, including encoded bytes when
+	// present. Set its length after filtering upstream headers so a later Flush
+	// does not make clients wait for handler return to observe the end of JSON.
+	// Streaming content uses writeGrokMediaContentResponse instead.
+	if resp.StatusCode >= 200 && resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusNotModified {
+		c.Header("Content-Length", strconv.Itoa(len(body)))
 	}
 	c.Data(resp.StatusCode, contentType, body)
 }

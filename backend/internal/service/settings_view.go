@@ -189,6 +189,7 @@ type SystemSettings struct {
 	CyberSessionBlockTTLSeconds       int
 	CyberSessionIdentityStrictEnabled bool
 	AffiliateEnabled                  bool
+	AgentResellerEnabled              bool
 	AffiliateRebateRate               float64
 	AffiliateRebateFreezeHours        int
 	AffiliateRebateDurationDays       int
@@ -500,7 +501,8 @@ type PublicSettings struct {
 	LotteryEnabled       bool `json:"lottery_enabled"`
 
 	// Affiliate (邀请返利) feature toggle
-	AffiliateEnabled bool `json:"affiliate_enabled"`
+	AffiliateEnabled     bool `json:"affiliate_enabled"`
+	AgentResellerEnabled bool `json:"agent_reseller_enabled"`
 
 	// 风控中心功能开关
 	RiskControlEnabled bool `json:"risk_control_enabled"`

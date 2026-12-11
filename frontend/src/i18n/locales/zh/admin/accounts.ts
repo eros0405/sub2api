@@ -377,6 +377,8 @@ export default {
           applyToPeers: "应用到同站点的其他账号",
           currentAccount: "当前账号",
           boundUser: "已配置用户 {id}",
+          savedAuthorization: "复用同站点已保存的授权",
+          chooseAuthorization: "选择已配置用户，或在下方填写新授权",
           preview: "预览",
           save: "验证并保存",
           wallet: "钱包余额：{amount}",
@@ -1434,6 +1436,11 @@ export default {
       modelCount: '{count} 个模型',
       poolMode: '池模式',
       poolModeHint: '上游为账号池时启用，错误不标记本地账号状态',
+      poolErrorGuard: {
+        title: '错误率阈值', threshold_percent: '达到错误率（%）', window_minutes: '统计窗口（分钟）', min_samples: '最小样本数',
+        hint: '达到阈值且样本足够时，自动将此账号标记为异常，停止所有分组的新调度。合并同站节点的上游 HTTP 调用结果；包含可识别的流内错误，排除客户取消和明确的参数错误。保留在途请求，不重发透传请求；清除异常后重新统计。原生 WebSocket 不计入。',
+        invalid: '错误率须为 0.01–100（最多两位小数），窗口为 1–60 分钟，最小样本数为 2–10000 的整数。'
+      },
       poolModeInfo:
         '启用后，上游 429/403/401 错误将自动重试而不标记账号限流或错误，适用于上游指向另一个 sub2api 实例的场景。',
       poolModeRetryCount: '同账号重试次数',
@@ -2059,6 +2066,7 @@ export default {
       },
       // Gemini specific (platform-wide)
       gemini: {
+    upstreamProtocol: { title: '上游协议', hint: '保留 Gemini 平台归属，按上游实际接口转换请求和响应。非原生协议不支持显式缓存、Google 托管工具和生成音视频。', adaptiveHint: '仅填写上游实际支持的协议地址。优先匹配入站协议，否则依次使用 Chat Completions、Responses、Messages、Gemini。留空表示不支持；countTokens 在转换路径上为本地估算。' },
         helpButton: '使用帮助',
         helpDialog: {
           title: 'Gemini 使用指南',

@@ -248,6 +248,12 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/video-tasks',
+    name: 'VideoTasks',
+    component: () => import('@/views/user/VideoTasksView.vue'),
+    meta: { requiresAuth: true, title: 'Video tasks', titleKey: 'videoTasks.title', descriptionKey: 'videoTasks.description' }
+  },
+  {
     path: '/usage',
     name: 'Usage',
     component: () => import('@/views/user/UsageEntryView.vue'),
@@ -418,6 +424,12 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, requiresAdmin: false, requiresPayment: true, title: 'Binance UID', titleKey: 'payment.binancePay.title' }
   },
   {
+    path: '/payment/okx',
+    name: 'OKXPayment',
+    component: () => import('@/views/user/OKXPaymentView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: false, requiresPayment: true, title: 'OKX UID', titleKey: 'payment.okxPay.title' }
+  },
+  {
     path: '/payment/qrcode',
     name: 'PaymentQRCode',
     component: () => import('@/views/user/PaymentQRCodeView.vue'),
@@ -501,6 +513,7 @@ const routes: RouteRecordRaw[] = [
   },
 
   // ==================== Admin Routes ====================
+  { path: '/admin/load-balancer', name: 'AdminLoadBalancer', component: () => import('@/views/admin/LoadBalancerView.vue'), meta: { requiresAuth: true, requiresAdmin: true, titleKey: 'loadBalancer.title', descriptionKey: 'loadBalancer.description' } },
   {
     path: '/admin',
     redirect: '/admin/dashboard'
@@ -848,6 +861,12 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/admin/affiliates',
     redirect: '/admin/affiliates/invites'
+  },
+  {
+    path: '/admin/affiliates/agents',
+    name: 'AdminAgentReseller',
+    component: () => import('@/views/admin/affiliates/AdminAgentResellerView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: 'Agent Reseller', titleKey: 'nav.agentReseller' }
   },
   {
     path: '/admin/affiliates/invites',

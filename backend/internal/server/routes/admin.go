@@ -871,6 +871,12 @@ func registerSystemRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	system := admin.Group("/system")
 	{
 		system.GET("/version", h.Admin.System.GetVersion)
+		system.GET("/load-balancer", h.Admin.System.LoadBalancerState)
+		system.GET("/load-balancer/releases", h.Admin.System.LoadBalancerReleases)
+		system.POST("/load-balancer/refresh", h.Admin.System.LoadBalancerRefresh)
+		system.POST("/load-balancer/tasks", h.Admin.System.LoadBalancerAction)
+		system.POST("/load-balancer/tasks/:id/cancel", h.Admin.System.LoadBalancerCancel)
+		system.POST("/load-balancer/tasks/:id/reconcile", h.Admin.System.LoadBalancerReconcile)
 		system.GET("/mihomo", h.Admin.System.GetMihomo)
 		system.POST("/mihomo", h.Admin.System.ManageMihomo)
 		system.PUT("/mihomo/download-mode", h.Admin.System.SetMihomoDownloadMode)
@@ -1154,6 +1160,15 @@ func registerAffiliateRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		affiliates.GET("/invites", h.Admin.Affiliate.ListInviteRecords)
 		affiliates.GET("/rebates", h.Admin.Affiliate.ListRebateRecords)
 		affiliates.GET("/transfers", h.Admin.Affiliate.ListTransferRecords)
+		affiliates.PUT("/agents/:user_id", h.Admin.Affiliate.SetAgentEnabled)
+		affiliates.GET("/agents", h.Admin.Affiliate.ListAgents)
+		affiliates.GET("/agents/:user_id/groups", h.Admin.Affiliate.ListAgentGroupRates)
+		affiliates.PUT("/agents/:user_id/groups/:group_id", h.Admin.Affiliate.SetAgentPurchaseMultiplier)
+		affiliates.PUT("/agents/:user_id/groups/:group_id/enabled", h.Admin.Affiliate.SetAgentGroupEnabled)
+		affiliates.GET("/agents/:user_id/ledger", h.Admin.Affiliate.AgentLedger)
+		affiliates.GET("/agents/:user_id/totals", h.Admin.Affiliate.AgentTotals)
+		affiliates.POST("/agents/:user_id/settlements", h.Admin.Affiliate.SettleAgent)
+		affiliates.POST("/agents/:user_id/ledger/:entry_id/reversals", h.Admin.Affiliate.ReverseAgentUsage)
 
 		users := affiliates.Group("/users")
 		{

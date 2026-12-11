@@ -150,7 +150,8 @@ const bepusdtOrderRecoveryWindow = 3 * time.Hour
 // Key matching is case-insensitive. Non-listed keys (e.g. appId, notifyUrl,
 // stripe publishableKey) are returned in plaintext by the admin GET API.
 var providerSensitiveConfigFields = map[string]map[string]struct{}{
-	payment.TypeBinancePay: {"apikey": {}, "secretkey": {}},
+	payment.TypeBinancePay: {"apikey": {}, "secretkey": {}, "proxyurl": {}},
+	payment.TypeOKXPay:     {"apikey": {}, "secretkey": {}, "passphrase": {}, "proxyurl": {}},
 	payment.TypeBEpusdt:    {"apitoken": {}},
 	payment.TypeEasyPay:    {"pkey": {}},
 	payment.TypeAlipay:     {"privatekey": {}, "publickey": {}, "alipaypublickey": {}},
@@ -165,12 +166,20 @@ var providerSensitiveConfigFields = map[string]map[string]struct{}{
 // webhook/refund verification.
 var providerPendingOrderProtectedConfigFields = map[string]map[string]struct{}{
 	payment.TypeBinancePay: {"apikey": {}, "secretkey": {}, "receiverid": {}, "currency": {}, "receivelink": {}},
+	payment.TypeOKXPay:     {"apikey": {}, "secretkey": {}, "passphrase": {}, "receiverid": {}, "currency": {}},
 	payment.TypeBEpusdt:    {"apitoken": {}, "apibase": {}, "currency": {}, "mode": {}},
 	payment.TypeEasyPay:    {"pkey": {}, "pid": {}},
 	payment.TypeAlipay:     {"privatekey": {}, "publickey": {}, "alipaypublickey": {}, "appid": {}},
 	payment.TypeWxpay:      {"privatekey": {}, "apiv3key": {}, "publickey": {}, "appid": {}, "mpappid": {}, "mchid": {}, "publickeyid": {}, "certserial": {}},
 	payment.TypeStripe:     {"secretkey": {}, "webhooksecret": {}, "currency": {}},
 	payment.TypeAirwallex:  {"clientid": {}, "apikey": {}, "webhooksecret": {}, "apibase": {}, "accountid": {}, "currency": {}},
+}
+
+// providerClearableSensitiveConfigFields lists secrets that administrators can
+// explicitly remove. Empty sensitive values otherwise mean "keep existing".
+var providerClearableSensitiveConfigFields = map[string]map[string]struct{}{
+	payment.TypeBinancePay: {"proxyurl": {}},
+	payment.TypeOKXPay:     {"proxyurl": {}},
 }
 
 func isSensitiveProviderConfigField(providerKey, fieldName string) bool {
@@ -211,7 +220,7 @@ func (s *PaymentConfigService) countPendingOrders(ctx context.Context, providerI
 			paymentorder.Or(
 				paymentorder.StatusIn(pendingOrderStatuses...),
 				paymentorder.And(
-					paymentorder.ProviderKeyEQ(payment.TypeBinancePay),
+					paymentorder.ProviderKeyIn(payment.TypeBinancePay, payment.TypeOKXPay),
 					paymentorder.StatusIn(OrderStatusExpired, OrderStatusCancelled),
 					paymentorder.CreatedAtGTE(time.Now().Add(-23*time.Hour)),
 				),
@@ -247,12 +256,13 @@ func (s *PaymentConfigService) countPendingOrdersByPlan(ctx context.Context, pla
 
 var validProviderKeys = map[string]bool{
 	payment.TypeBinancePay: true,
+	payment.TypeOKXPay:     true,
 	payment.TypeBEpusdt:    true,
 	payment.TypeEasyPay:    true, payment.TypeAlipay: true, payment.TypeWxpay: true, payment.TypeStripe: true, payment.TypeAirwallex: true,
 }
 
 func (s *PaymentConfigService) CreateProviderInstance(ctx context.Context, req CreateProviderInstanceRequest) (*dbent.PaymentProviderInstance, error) {
-	if req.ProviderKey == payment.TypeBinancePay {
+	if req.ProviderKey == payment.TypeBinancePay || req.ProviderKey == payment.TypeOKXPay {
 		req.RefundEnabled, req.AllowUserRefund = false, false
 	}
 	if req.ProviderKey == payment.TypeBEpusdt && (req.RefundEnabled || req.AllowUserRefund) {
@@ -322,6 +332,13 @@ func validateProviderRequest(providerKey, name, supportedTypes string) error {
 		for _, method := range splitTypes(supportedTypes) {
 			if method != payment.TypeBinancePay {
 				return infraerrors.BadRequest("VALIDATION_ERROR", "Binance UID only supports binance_pay")
+			}
+		}
+	}
+	if providerKey == payment.TypeOKXPay {
+		for _, method := range splitTypes(supportedTypes) {
+			if method != payment.TypeOKXPay {
+				return infraerrors.BadRequest("VALIDATION_ERROR", "OKX UID only supports okx_pay")
 			}
 		}
 	}
@@ -399,6 +416,9 @@ func (s *PaymentConfigService) UpdateProviderInstance(ctx context.Context, id in
 	if err != nil {
 		return nil, fmt.Errorf("load provider instance: %w", err)
 	}
+	if current.ProviderKey == payment.TypeOKXPay {
+		return s.updateOKXProviderInstance(ctx, id, req)
+	}
 	if current.ProviderKey != payment.TypeBinancePay {
 		return s.updateProviderInstance(ctx, id, req, current)
 	}
@@ -459,7 +479,7 @@ func (s *PaymentConfigService) updateProviderInstance(ctx context.Context, id in
 			return nil, err
 		}
 	}
-	if current.ProviderKey == payment.TypeBinancePay {
+	if current.ProviderKey == payment.TypeBinancePay || current.ProviderKey == payment.TypeOKXPay {
 		disabled := false
 		req.RefundEnabled, req.AllowUserRefund = &disabled, &disabled
 		if err := validateProviderRequest(current.ProviderKey, current.Name, nextSupportedTypes); err != nil {
@@ -658,12 +678,21 @@ func (s *PaymentConfigService) mergeConfig(ctx context.Context, id int64, newCon
 	for k, v := range newConfig {
 		// Preserve existing secrets when the client submits an empty value
 		// (admin UI omits the value to indicate "leave unchanged").
-		if v == "" && isSensitiveProviderConfigField(inst.ProviderKey, k) {
+		if v == "" && isSensitiveProviderConfigField(inst.ProviderKey, k) && !isClearableSensitiveProviderConfigField(inst.ProviderKey, k) {
 			continue
 		}
 		existing[k] = v
 	}
 	return existing, nil
+}
+
+func isClearableSensitiveProviderConfigField(providerKey, fieldName string) bool {
+	fields, ok := providerClearableSensitiveConfigFields[providerKey]
+	if !ok {
+		return false
+	}
+	_, found := fields[strings.ToLower(fieldName)]
+	return found
 }
 
 // decryptConfig parses a stored provider config.
@@ -701,6 +730,9 @@ func (s *PaymentConfigService) DeleteProviderInstance(ctx context.Context, id in
 	current, err := s.entClient.PaymentProviderInstance.Get(ctx, id)
 	if err != nil {
 		return err
+	}
+	if current.ProviderKey == payment.TypeOKXPay {
+		return s.deleteOKXProviderInstance(ctx, id)
 	}
 	if current.ProviderKey != payment.TypeBinancePay {
 		return s.deleteProviderInstance(ctx, id)

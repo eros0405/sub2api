@@ -34,7 +34,9 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/adminaccess"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/poolguard"
 	"github.com/Wei-Shaw/sub2api/internal/service"
+	"github.com/google/uuid"
 	"github.com/lib/pq"
 
 	entsql "entgo.io/ent/dialect/sql"
@@ -111,12 +113,13 @@ func stripCodexFingerprintSeedFromExtraUpdate(extra map[string]any) map[string]a
 	_, degradationExists := extra[service.OAuthDegradationActionExtraKey]
 	_, costGuardExists := extra[service.UpstreamCostGuardExtraKey]
 	_, costGuardStateExists := extra[service.UpstreamCostGuardStateExtraKey]
-	if !seedExists && !admissionExists && !degradationExists && !costGuardExists && !costGuardStateExists {
+	_, poolGuardStateExists := extra[poolguard.StateKey]
+	if !seedExists && !admissionExists && !degradationExists && !costGuardExists && !costGuardStateExists && !poolGuardStateExists {
 		return extra
 	}
 	stripped := make(map[string]any, len(extra)-1)
 	for key, value := range extra {
-		if key == "codex_fingerprint_seed" || key == service.OpenAITwoFAAdmissionExtraKey || key == service.OAuthDegradationActionExtraKey || key == service.UpstreamCostGuardExtraKey || key == service.UpstreamCostGuardStateExtraKey {
+		if key == "codex_fingerprint_seed" || key == service.OpenAITwoFAAdmissionExtraKey || key == service.OAuthDegradationActionExtraKey || key == service.UpstreamCostGuardExtraKey || key == service.UpstreamCostGuardStateExtraKey || key == poolguard.StateKey {
 			continue
 		}
 		stripped[key] = value
@@ -713,12 +716,14 @@ func (r *accountRepository) updateLockedAccount(
 	}
 
 	schedulable := account.Schedulable
-	// OAuth authentication failures are blocked by status, not by the persistent
-	// scheduling switch. An ordinary edit of an errored account must preserve the
-	// current switch rather than overwrite it with the caller's stale snapshot.
-	preserveOAuthErrorScheduling := account.Status == service.StatusError &&
-		account.Platform == service.PlatformOpenAI && account.Type == service.AccountTypeOAuth
-	if account.Status == service.StatusError && !preserveOAuthErrorScheduling {
+	// Recoverable authentication/balance failures are blocked by status, not by
+	// the persistent scheduling switch. Ordinary edits preserve the current
+	// switch instead of overwriting it with the caller's stale snapshot.
+	preserveErrorScheduling := account.Status == service.StatusError &&
+		((account.Platform == service.PlatformOpenAI && account.Type == service.AccountTypeOAuth) ||
+			(account.Type == service.AccountTypeAPIKey && account.ErrorMessage == service.UpstreamBalanceExhaustedError) ||
+			strings.HasPrefix(account.ErrorMessage, "Pool error-rate threshold reached:"))
+	if account.Status == service.StatusError && !preserveErrorScheduling {
 		schedulable = false
 	}
 
@@ -730,13 +735,13 @@ func (r *accountRepository) updateLockedAccount(
 		SetConcurrency(account.Concurrency).
 		SetPriority(account.Priority).
 		SetAutoPauseOnExpired(account.AutoPauseOnExpired)
-	// A settings form may have read active before a concurrent 401 committed.
-	// OpenAI OAuth SetError now preserves the scheduling switch, so retaining
-	// the current status/error is the persistent authentication fence.
-	if !service.PreserveAccountStatus(ctx) || account.Platform != service.PlatformOpenAI || account.Type != service.AccountTypeOAuth {
+	// A settings form may predate a concurrent authentication/balance failure.
+	// Preserve the status fence when the caller did not explicitly change status.
+	if !service.PreserveAccountStatus(ctx) || (account.Type != service.AccountTypeAPIKey &&
+		(account.Platform != service.PlatformOpenAI || account.Type != service.AccountTypeOAuth)) {
 		builder.SetStatus(account.Status).SetErrorMessage(account.ErrorMessage)
 	}
-	if !preserveOAuthErrorScheduling && (!accounttimer.PreserveSchedulable(ctx) || account.Status == service.StatusError) {
+	if !preserveErrorScheduling && (!accounttimer.PreserveSchedulable(ctx) || account.Status == service.StatusError) {
 		builder.SetSchedulable(schedulable)
 	}
 	if account.IsGateway() {
@@ -984,6 +989,46 @@ func lockAndMergeAccountProbeExtra(
 		extra = preserveCommittedCodexUsage(extra, currentExtra)
 	}
 	extra = service.MergeExcelBPS403Marker(extra, currentExtra)
+	// A stale account edit must not reset the guard recovery generation.
+	delete(extra, poolguard.StateKey)
+	if state, ok := currentExtra[poolguard.StateKey]; ok {
+		if extra == nil {
+			extra = make(map[string]any)
+		}
+		extra[poolguard.StateKey] = state
+	}
+
+	if currentExtra[poolguard.StateKey] != nil {
+		// Generic edits cannot accidentally clear a concurrent guard failure.
+		// Recovery has an existing, explicit ClearError endpoint.
+		statusRows, err := client.QueryContext(ctx, "SELECT status,error_message FROM accounts WHERE id=$1", account.ID)
+		if err != nil {
+			return nil, err
+		}
+		var status string
+		var message sql.NullString
+		if statusRows.Next() {
+			err = statusRows.Scan(&status, &message)
+		}
+		if err == nil {
+			err = statusRows.Err()
+		}
+		_ = statusRows.Close()
+		if err != nil {
+			return nil, err
+		}
+		if status == service.StatusError && strings.HasPrefix(message.String, "Pool error-rate threshold reached:") {
+			account.Status, account.ErrorMessage = status, message.String
+		}
+	}
+	// Replacing an upstream identity or editing its policy starts a new epoch.
+	// Changing A -> B -> A cannot revive A's previous failure window.
+	if !identityUnchanged && (account.Credentials[poolguard.CredentialKey] != nil || currentExtra[poolguard.StateKey] != nil) {
+		if extra == nil {
+			extra = make(map[string]any)
+		}
+		extra[poolguard.StateKey] = map[string]any{"generation": uuid.NewString(), "reset_at": time.Now().UTC()}
+	}
 	// Isolation is server-owned. A normal save must use the latest value read
 	// under this row lock, including absence after a legitimate restoration.
 	// Never revive, erase or replace it from a client/service snapshot.
@@ -3634,6 +3679,9 @@ func (r *accountRepository) updateUpstreamBillingProbeSnapshotInTx(
 	if account.ProxyID != nil {
 		proxyID = *account.ProxyID
 	}
+	if err := recoverUpstreamBalanceInTx(ctx, client, account, snapshot); err != nil {
+		return err
+	}
 	result, err := client.ExecContext(ctx, `
 		UPDATE accounts
 		SET
@@ -4622,7 +4670,8 @@ func (r *accountRepository) ListDueUpstreamBillingProbeAccounts(ctx context.Cont
 				extra #>> '{upstream_billing_probe,next_probe_at}' AS next_probe_at
 			FROM accounts
 			WHERE deleted_at IS NULL
-				AND status = 'active'
+				AND (status = 'active' OR (status = 'error' AND type = 'apikey' AND schedulable = TRUE
+					AND error_message = $3))
 				AND (type = 'apikey' OR (type = 'gateway' AND platform = 'gateway'))
 				AND extra @> '{"upstream_billing_probe_enabled": true}'::jsonb
 		), parsed AS MATERIALIZED (
@@ -4673,7 +4722,7 @@ func (r *accountRepository) ListDueUpstreamBillingProbeAccounts(ctx context.Cont
 			CASE WHEN valid_next_probe_at THEN parsed_next_probe_at::timestamptz END ASC NULLS FIRST,
 			id ASC
 		LIMIT $2
-	`, now.UTC(), limit)
+	`, now.UTC(), limit, service.UpstreamBalanceExhaustedError)
 	if err != nil {
 		return nil, err
 	}

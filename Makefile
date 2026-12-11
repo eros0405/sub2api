@@ -1,6 +1,7 @@
 .PHONY: build build-backend build-frontend test test-backend test-frontend test-frontend-critical
 
 FRONTEND_CRITICAL_VITEST := \
+	src/components/common/__tests__/VersionBadge.lifecycle.spec.ts \
 	src/stores/__tests__/newFeatureNotices.spec.ts \
 	src/components/account/__tests__/UpstreamCostGuardCard.spec.ts \
 	src/components/admin/operations/__tests__/AccountOpsBalanceStatus.spec.ts \
@@ -274,3 +275,5 @@ FRONTEND_CRITICAL_VITEST += \
 
 test-frontend-critical:
 	@pnpm --dir frontend exec vitest run $(FRONTEND_CRITICAL_VITEST) src/components/admin/usage/__tests__/UsageConnections.spec.ts
+
+FRONTEND_CRITICAL_VITEST += src/views/user/__tests__/OKXPaymentView.spec.ts src/components/payment/__tests__/okxNotices.spec.ts

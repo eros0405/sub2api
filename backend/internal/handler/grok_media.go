@@ -79,6 +79,10 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint service.
 		platform = service.PlatformQwen
 		noAccountCode, noAccountMessage = "qwen_video_unavailable", "No eligible Qwen video account"
 	}
+	if _, taskPlatform, panel := service.VideoTaskOwnerRoute(c.Request.Context(), apiKey); panel && endpoint.IsOpenAIVideo() && taskPlatform == service.PlatformQwen {
+		platform = service.PlatformQwen
+		noAccountCode, noAccountMessage = "qwen_video_unavailable", "No eligible Qwen video account"
+	}
 	subject, ok := middleware2.GetAuthSubjectFromContext(c)
 	if !ok {
 		h.errorResponse(c, http.StatusInternalServerError, "api_error", "User context not found")
@@ -603,6 +607,7 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint service.
 			// model/duration/resolution so status can still price if upstream omits them.
 			// Retry once: missing pending causes silent underpricing (status omits resolution).
 			pending := service.GrokVideoPendingBilling{
+				AgentPricing:         apiKey.AgentPricing,
 				WanUnitPrice:         wanUnitPrice,
 				MiniMaxH3BaseCost:    result.MiniMaxH3BaseCost,
 				Model:                requestModel,
@@ -639,6 +644,14 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint service.
 			}
 			if videoCreation != nil {
 				videoCreation.WriteResponse()
+			}
+			// History is non-critical. Finish binding, pricing snapshot and the
+			// successful acknowledgement before spending its independent budget.
+			// Flush exposes the reply even while the bounded history write runs.
+			if h.videoTasks != nil {
+				c.Writer.Flush()
+				h.rememberVideoTask(c, endpoint, apiKey, account, result.ResponseID,
+					clientRequestedModel(c, requestModel), videoCreateStartedAt, requestInfo)
 			}
 		}
 		// Status poll OR content download can observe official done+video.url.
@@ -799,6 +812,7 @@ func prepareGrokVideoCompletionBilling(
 	// mapped or service extraction already supplied a default model.
 	merged := *statusResult
 	if pending != nil {
+		merged.AgentPricing, merged.AgentPricingCaptured = pending.AgentPricing, true
 		merged.Model = firstNonEmptyString(pending.Model, pending.BillingModel, pending.OriginalModel, merged.Model)
 		merged.BillingModel = firstNonEmptyString(pending.BillingModel, pending.Model, pending.OriginalModel, merged.BillingModel)
 		if strings.TrimSpace(merged.UpstreamModel) == "" {
@@ -866,6 +880,11 @@ func recordGrokMediaUsage(
 	body []byte,
 	requestID string,
 ) {
+	if result != nil && result.AgentPricingCaptured {
+		copyKey := *apiKey
+		copyKey.AgentPricing = result.AgentPricing
+		apiKey = &copyKey
+	}
 	userAgent := c.GetHeader("User-Agent")
 	clientIP := ip.GetClientIP(c)
 	sessionID := service.ExtractClientSessionID(c)

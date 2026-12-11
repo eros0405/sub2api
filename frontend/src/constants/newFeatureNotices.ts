@@ -4,6 +4,10 @@
  * browser; use a new ID to announce the feature again in a later release.
  */
 export const NEW_FEATURE_NOTICES = {
+  geminiUpstreamProtocols: 'gemini-multiple-upstream-protocols-20261211',
+  loadBalancer: 'current-site-load-balancer-controller-v1',
+  poolErrorGuard: 'account-pool-error-rate-threshold-20261210',
+  upstreamBalanceRecovery: 'upstream-balance-recovery-20261210',
   mediaGeneration: 'media-generation-workspace-20261208',
   grokSkipServerErrorPause: 'grok-skip-server-error-pause-20261208',
   ollamaCloudPlatform: "ollama-cloud-platform-20261207",
@@ -16,6 +20,7 @@ export const NEW_FEATURE_NOTICES = {
   customerThemes: 'customer-theme-presets-initial-announcement',
   connectHub: 'customer-connect-hub-20261206',
   customerBilling: 'customer-billing-20261206',
+  agentReseller: 'agent-group-reseller-20261209',
   groupQualityRouting: 'api-key-group-quality-routing-v1',
   opsErrorReportDetails: 'ops-error-report-details-20261204',
   moderationExcludedAccounts: 'moderation-excluded-accounts-20261202',
@@ -130,6 +135,8 @@ export const NEW_FEATURE_NOTICES = {
   aiOpsProposalCancel: 'ai-ops-proposal-cancel-initial-announcement',
   bepusdtPayment: 'bepusdt-embedded-payment-initial-announcement',
   binanceUIDPayment: 'binance-uid-payment-20261208',
+  binanceUIDPaymentProxy: 'binance-uid-payment-proxy-initial-announcement',
+  okxUIDPayment: 'okx-uid-payment-20261209',
   accountDailyScheduling: 'account-daily-schedulable-timers-initial-announcement',
   batchUpstreamWhitelist: 'account-batch-upstream-whitelist-v1',
   accountAutoRefreshUpstreamModels: 'account-auto-refresh-upstream-models-initial-announcement',

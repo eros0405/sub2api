@@ -67,6 +67,10 @@ func RegisterUserRoutes(
 			user.PUT("", h.User.UpdateProfile)
 			user.GET("/aff", h.User.GetAffiliate)
 			user.POST("/aff/transfer", h.User.TransferAffiliateQuota)
+			user.GET("/aff/agent/groups", h.User.GetMyAgentGroupRates)
+			user.PUT("/aff/agent/groups/:group_id/rate", h.User.UpdateMyAgentSellMultiplier)
+			user.GET("/aff/agent/settlements", h.User.GetMyAgentSettlements)
+			user.GET("/aff/agent/totals", h.User.GetMyAgentTotals)
 			user.POST("/account-bindings/email/send-code", h.User.SendEmailBindingCode)
 			user.POST("/account-bindings/email", h.User.BindEmailIdentity)
 			user.DELETE("/account-bindings/:provider", h.User.UnbindIdentity)
@@ -136,6 +140,15 @@ func RegisterUserRoutes(
 		{
 			channels.GET("/available", h.AvailableChannel.List)
 		}
+
+		// Video history is session-owned metadata, with bounded reads and no
+		// generation or billing action exposed through the panel.
+		videos := authenticated.Group("/video-tasks")
+		videos.Use(panelRateLimiter.Heavy())
+		videos.GET("", h.VideoTask.List)
+		videos.GET("/keys", h.VideoTask.Keys)
+		videos.GET("/:id", h.VideoTask.Get)
+		videos.GET("/:id/outputs/:output/content", h.VideoTask.Content)
 
 		// 使用记录（聚合统计属重查询，叠加更严格的按用户限流）
 		usage := authenticated.Group("/usage")
