@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/usagestats"
@@ -38,17 +37,33 @@ func (r *usageLogRepository) GetAccountListStatsBatch(ctx context.Context, ids [
 	}
 	// Legacy conversion must also be complete: the dialog's legacy fallback may
 	// scan old events, which is unsuitable for a frequently refreshed list.
+	// The window boundaries are resolved first and passed back as plain
+	// parameters. Joining them through a CTE hides the range from the planner,
+	// which can then pick a sequential scan over usage_logs and hit the timeout.
+	var lo, hi time.Time
 	var pending bool
-	if err = tx.QueryRowContext(ctx, financialWindowBounds+` SELECT EXISTS(SELECT 1 FROM account_profit_legacy_buckets,bounds WHERE bucket>=lo AND bucket<hi)`, from, until).Scan(&pending); err != nil {
+	if err = tx.QueryRowContext(ctx, financialWindowBounds+` SELECT lo,hi,EXISTS(SELECT 1 FROM account_profit_legacy_buckets WHERE bucket>=lo AND bucket<hi) FROM bounds`, from, until).Scan(&lo, &hi, &pending); err != nil {
 		return nil, err
 	}
 	if pending {
 		return nil, service.ErrAccountUsageBuilding
 	}
-	query := strings.ReplaceAll(accountUsageWindow, "($3::bigint=0 OR account_id=$3)", "account_id=ANY($3::bigint[])") + `
+	// No unconverted legacy bucket exists in [lo,hi) at this point (same
+	// snapshot), so rollups plus the two event ranges cover the window exactly.
+	query := `
+ WITH facts AS (
+ SELECT account_id,requests,tokens,standard_charge,user_charge,account_charge
+ FROM account_usage_financial_rollups WHERE bucket>=$4 AND bucket<$5 AND account_id=ANY($3::bigint[])
+ UNION ALL
+ SELECT account_id,requests,tokens,standard_charge,user_charge,account_charge
+ FROM account_usage_financial_events WHERE created_at>=$1 AND created_at<$4 AND account_id=ANY($3::bigint[])
+ UNION ALL
+ SELECT account_id,requests,tokens,standard_charge,user_charge,account_charge
+ FROM account_usage_financial_events WHERE created_at>=GREATEST($4::timestamptz,$5::timestamptz) AND created_at<$2 AND account_id=ANY($3::bigint[])
+ )
  SELECT account_id,sum(requests),sum(tokens),sum(account_charge),sum(standard_charge),sum(user_charge)
  FROM facts GROUP BY account_id`
-	rows, err := tx.QueryContext(ctx, query, from, until, pq.Array(ids))
+	rows, err := tx.QueryContext(ctx, query, from, until, pq.Array(ids), lo, hi)
 	if err != nil {
 		return nil, err
 	}
