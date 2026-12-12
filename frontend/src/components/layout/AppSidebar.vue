@@ -848,6 +848,8 @@ function buildSelfNavSections(withDashboard: boolean): NavSection[] {
       items: [
         ...(withDashboard ? [{ path: '/dashboard', label: t('nav.dashboard'), icon: DashboardIcon }] : []),
         { path: '/keys', label: t('nav.apiKeys'), icon: KeyIcon },
+ {path:'/my-sites',label:t('companySites.title'),icon:UsersIcon,hideInSimpleMode:true,featureFlag:()=>appStore.cachedPublicSettings?.subsites_enabled===true&&!appStore.cachedPublicSettings?.subsite_id},
+ {path:'/teams',label:t('teams.title'),icon:UsersIcon,hideInSimpleMode:true,featureFlag:()=>appStore.cachedPublicSettings?.teams_enabled===true},
         { path: '/usage', label: t('nav.usage'), icon: ChartIcon, hideInSimpleMode: !authStore.isObserver },
         { path: '/available-channels', label: t('nav.availableChannels'), icon: ChannelIcon, hideInSimpleMode: true, featureFlag: flagAvailableChannels },
         { path: '/monitor', label: t('nav.channelStatus'), icon: SignalIcon, featureFlag: flagChannelMonitor },
@@ -878,7 +880,6 @@ function buildSelfNavSections(withDashboard: boolean): NavSection[] {
         { path: '/subscriptions', label: t('nav.mySubscriptions'), icon: CreditCardIcon, hideInSimpleMode: true, featureFlag: flagSubscription },
         { path: '/purchase', label: purchaseNavLabel.value, icon: RechargeSubscriptionIcon, hideInSimpleMode: true, featureFlag: flagPayment },
         { path: '/orders', label: t('nav.myOrders'), icon: OrderListIcon, hideInSimpleMode: true, featureFlag: flagPayment },
-        { path: '/redeem', label: t('nav.redeem'), icon: GiftIcon, hideInSimpleMode: true },
         { path: '/lottery', label: t('lottery.title'), icon: GiftIcon, hideInSimpleMode: true, featureFlag: makeSidebarFlag(FeatureFlags.lottery) },
         { path: '/affiliate', label: t('nav.affiliate'), icon: UsersIcon, hideInSimpleMode: true, featureFlag: flagAffiliateOrAgent },
       ],
@@ -1045,6 +1046,7 @@ const adminNavItems = computed((): NavItem[] => {
     return filtered
   }
 
+  visible.push({path:'/admin/collaboration',label:t('companySites.adminTitle'),icon:UsersIcon,noticeId:NEW_FEATURE_NOTICES.companyCollaboration})
   visible.push({ path: '/admin/settings', label: t('nav.settings'), icon: CogIcon })
   for (const cm of customMenuItemsForAdmin.value) {
     visible.push({

@@ -16,6 +16,19 @@ import (
 )
 
 func nextWithAPIKeyAdmissionOwner(c *gin.Context, apiKeyService *service.APIKeyService, credential string, trustedClientIP string, key *service.APIKey, googleStyle bool) {
+	if apiKeyService != nil && key != nil && (c.Request.Method != "GET" && c.Request.Method != "HEAD" || isResponsesWebSocketRoute(c)) {
+		ctx, done, err := apiKeyService.BeginTeamRequest(c.Request.Context(), key)
+		if err != nil {
+			status, reason, message := infraerrors.Code(err), infraerrors.Reason(err), infraerrors.Message(err)
+			if status >= 500 || status == 0 {
+				status, reason, message = http.StatusServiceUnavailable, "TEAM_ADMISSION_UNAVAILABLE", "Could not confirm request funding"
+			}
+			AbortWithError(c, status, reason, message)
+			return
+		}
+		defer done()
+		c.Request = c.Request.WithContext(ctx)
+	}
 	var lookup func(context.Context, string) (*service.APIKey, error)
 	if apiKeyService != nil {
 		lookup = apiKeyService.GetByKey

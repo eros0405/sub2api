@@ -4,8 +4,10 @@
  * browser; use a new ID to announce the feature again in a later release.
  */
 export const NEW_FEATURE_NOTICES = {
+ companyCollaboration: 'company-teams-subsites-20261211',
   geminiUpstreamProtocols: 'gemini-multiple-upstream-protocols-20261211',
   loadBalancer: 'current-site-load-balancer-controller-v1',
+  loadBalancerForceUpgrade: 'load-balancer-force-upgrade-initial-announcement',
   poolErrorGuard: 'account-pool-error-rate-threshold-20261210',
   upstreamBalanceRecovery: 'upstream-balance-recovery-20261210',
   mediaGeneration: 'media-generation-workspace-20261208',

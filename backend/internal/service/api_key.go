@@ -28,6 +28,10 @@ func IsWindowExpired(windowStart *time.Time, duration time.Duration) bool {
 }
 
 type APIKey struct {
+	FundingLeaseID string `json:"-"` // Request-local asynchronous settlement handoff.
+	TeamID         *int64
+	Team           *Team
+	TeamMember     *TeamMember
 	// Request-local agent terms; excluded from shared auth caches and public DTOs.
 	AgentPricing *AgentBillingSnapshot `json:"-"`
 	ID           int64
