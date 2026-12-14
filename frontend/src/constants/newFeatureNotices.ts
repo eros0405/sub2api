@@ -4,11 +4,15 @@
  * browser; use a new ID to announce the feature again in a later release.
  */
 export const NEW_FEATURE_NOTICES = {
+  usageDiscountPreview: 'usage-discount-preview-20261214',
  companyCollaboration: 'company-teams-subsites-20261211',
+  persistentProbe: 'iq-persistent-probe-v1',
   geminiUpstreamProtocols: 'gemini-multiple-upstream-protocols-20261211',
   loadBalancer: 'current-site-load-balancer-controller-v1',
+  loadBalancerWorkerManagement: 'load-balancer-web-maintenance-v1',
   loadBalancerForceUpgrade: 'load-balancer-force-upgrade-initial-announcement',
   poolErrorGuard: 'account-pool-error-rate-threshold-20261210',
+  balanceMergeSettlement: 'balance-merge-settlement-v1',
   upstreamBalanceRecovery: 'upstream-balance-recovery-20261210',
   mediaGeneration: 'media-generation-workspace-20261208',
   grokSkipServerErrorPause: 'grok-skip-server-error-pause-20261208',
@@ -87,6 +91,7 @@ export const NEW_FEATURE_NOTICES = {
   userIdCopy: 'user-id-copy-initial-announcement',
   accountAverageCache: 'account-average-cache-initial-announcement',
   pelicanRandomQuestionBank: 'pelican-random-question-bank',
+  pelicanQuestionBankEditor: 'pelican-question-bank-editor',
   antigravityUsageQuery: 'antigravity-usage-query-initial-announcement',
   openaiCacheWriteTTL12h: 'openai-cache-write-12h-initial-announcement',
   easyPayRefundSuccessCode: 'easypay-refund-success-code-initial-announcement',
@@ -121,6 +126,7 @@ export const NEW_FEATURE_NOTICES = {
   apiKeyModelPolicy: 'api-key-model-policy-initial-announcement',
   apiKeyLongContext: 'api-key-long-context-control-initial-announcement',
   apiKeyContextTokenLimit: 'api-key-context-token-limit-initial-announcement',
+  apiKeyAccountAllowlist: 'api-key-account-allowlist-v1',
   usageRecordsApi: 'usage-records-api-initial-announcement',
   apiKeyUsageDateRange: 'api-key-usage-date-range-initial-announcement',
   providerProfit: 'profit-operations-provider-reconciliation',
@@ -157,4 +163,6 @@ export const NEW_FEATURE_NOTICES = {
   ipRiskAccessRecords: 'ip-risk-access-records-tab-v1',
   channelMonitorStreamProbe: 'channel-monitor-stream-probe-20261208',
   nativeCNPlatforms: 'native-mimo-doubao-hunyuan-platforms-v1',
+  openaiRelayIgnoreDefaultTier: 'openai-relay-ignore-default-tier-v1',
+  openaiAutoResetWindows: 'openai-auto-reset-windows-v1',
 } as const

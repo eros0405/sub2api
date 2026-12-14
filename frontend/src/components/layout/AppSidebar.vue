@@ -945,7 +945,6 @@ const adminNavItems = computed((): NavItem[] => {
   const baseItems: NavItem[] = [
     { path: '/admin/dashboard', label: t('nav.dashboard'), icon: DashboardIcon },
     { path: '/admin/ops', label: t('nav.ops'), icon: OpsMonitoringIcon, featureFlag: flagOpsMonitoring },
-    { path: '/admin/load-balancer', label: t('loadBalancer.title'), icon: ServerIcon, noticeId: NEW_FEATURE_NOTICES.loadBalancer },
     { path: '/admin/users', label: t('nav.users'), icon: UsersIcon, hideInSimpleMode: true },
     { path: '/admin/groups', label: t('nav.groups'), icon: FolderIcon },
     {
@@ -976,6 +975,9 @@ const adminNavItems = computed((): NavItem[] => {
       { path: '/admin/group-cache-tests', label: t('admin.groupCacheTest.title'), icon: QualityOpsIcon },
       { path: '/admin/request-captures', label: t('admin.requestCapture.title'), icon: RequestCaptureIcon, featureFlag: () => adminSettingsStore.requestCaptureEnabled },
       { path: '/admin/ai-ops', label: t('aiOps.title'), icon: SmartOpsIcon, noticeId: NEW_FEATURE_NOTICES.aiOpsCodex, featureFlag: () => authStore.isAdmin },
+      { path: '/admin/usage-discount', label: t('usageDiscount.title'), icon: PriceTagIcon, noticeId: NEW_FEATURE_NOTICES.usageDiscountPreview, featureFlag: () => authStore.isAdmin && !authStore.isSimpleMode },
+      { path: '/admin/load-balancer', label: t('loadBalancer.title'), icon: ServerIcon, noticeId: NEW_FEATURE_NOTICES.loadBalancer },
+      { path: '/admin/collaboration', label: t('companySites.adminTitle'), icon: UsersIcon, noticeId: NEW_FEATURE_NOTICES.companyCollaboration, featureFlag: () => !authStore.isSimpleMode },
     ] },
     { path: '/admin/plugins', label: t('nav.plugins'), icon: PluginIcon, featureFlag: flagPluginManagement },
     { path: '/admin/announcements', label: t('nav.announcements'), icon: BellIcon },
@@ -1046,7 +1048,6 @@ const adminNavItems = computed((): NavItem[] => {
     return filtered
   }
 
-  visible.push({path:'/admin/collaboration',label:t('companySites.adminTitle'),icon:UsersIcon,noticeId:NEW_FEATURE_NOTICES.companyCollaboration})
   visible.push({ path: '/admin/settings', label: t('nav.settings'), icon: CogIcon })
   for (const cm of customMenuItemsForAdmin.value) {
     visible.push({

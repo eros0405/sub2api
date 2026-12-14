@@ -536,6 +536,7 @@ func registerAccountRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAu
 		accounts.GET("/pelican-question", h.Admin.Account.PreparePelicanQuestion)
 		accounts.POST("/:id/pelican-test", h.Admin.Account.PelicanTest)
 		accounts.POST("/:id/modeltrace-test", h.Admin.Account.ModelTraceTest)
+		accounts.POST("/:id/persistent-probe", h.Admin.Account.PersistentProbe)
 		accounts.POST("/:id/state-probe", h.Admin.Account.StateProbe)
 		accounts.POST("/:id/recover-state", h.Admin.Account.RecoverState)
 		accounts.POST("/:id/refresh", h.Admin.Account.Refresh)
@@ -928,6 +929,12 @@ func registerUsageRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	{
 		usage.GET("", h.Admin.Usage.List)
 		usage.GET("/stats", h.Admin.Usage.Stats)
+		usage.GET("/discount-preview", h.Admin.Usage.PreviewUsageDiscount)
+		usage.POST("/discount-preview", h.Admin.Usage.PreviewUsageDiscount)
+		usage.GET("/discount-status", h.Admin.Usage.DiscountStatus)
+		usage.PUT("/discount-status", h.Admin.Usage.DiscountStatus)
+		usage.GET("/discount-draft", h.Admin.Usage.DiscountDraft)
+		usage.PUT("/discount-draft", h.Admin.Usage.DiscountDraft)
 		usage.GET("/search-users", h.Admin.Usage.SearchUsers)
 		usage.GET("/search-api-keys", h.Admin.Usage.SearchAPIKeys)
 		usage.GET("/cleanup-tasks", h.Admin.Usage.ListCleanupTasks)
@@ -1038,6 +1045,8 @@ func registerControlledExperimentRoutes(admin *gin.RouterGroup, h *handler.Handl
 }
 
 func registerPelicanShowcaseRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+	admin.GET("/pelican-question-bank", h.Admin.Account.GetPelicanQuestionBank)
+	admin.PUT("/pelican-question-bank", h.Admin.Account.UpdatePelicanQuestionBank)
 	admin.GET("/pelican-showcase/settings", h.PelicanShowcase.GetSettings)
 	admin.PUT("/pelican-showcase/settings", h.PelicanShowcase.UpdateSettings)
 	admin.DELETE("/pelican-showcase/items/:id", h.PelicanShowcase.DeleteItem)

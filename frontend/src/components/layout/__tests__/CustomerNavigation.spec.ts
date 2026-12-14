@@ -119,6 +119,31 @@ describe('customer navigation rendered behavior', () => {
     await flushPromises()
     expect(wrapper!.find('[aria-haspopup="dialog"]').exists()).toBe(false)
   })
+  it('groups load balancing and collaboration under smart ops and preserves simple mode', async () => {
+    fixture.auth.isAdmin = true
+    const router = await setup()
+    expect(paths()).not.toContain('/admin/load-balancer')
+    expect(paths()).not.toContain('/admin/collaboration')
+
+    await router.push('/admin/load-balancer')
+    await flushPromises()
+    expect(wrapper!.get('nav a.sidebar-link-active').text()).toBe('负载均衡')
+    expect(wrapper!.get('nav a[href="/admin/collaboration"]').text()).toBe('团队分站')
+    fixture.auth.isSimpleMode = true
+    await flushPromises()
+    expect(paths()).toContain('/admin/load-balancer')
+    expect(paths()).not.toContain('/admin/collaboration')
+  })
+  it('hides the usage discount entry in the admin sidebar in simple mode', async () => {
+    Object.assign(fixture.auth, { isAdmin: true, isSimpleMode: true })
+    await setup()
+    const smartOps = wrapper!.findAll('button.sidebar-link').find(button => button.text().includes('智能运维'))
+    expect(smartOps).toBeDefined()
+    await smartOps!.trigger('click')
+    await flushPromises()
+    expect(paths()).not.toContain('/admin/usage-discount')
+    expect(paths()).toContain('/admin/ai-ops')
+  })
   it.each(['admin', 'user', 'observer'].flatMap(role => [false, true].flatMap(backend =>
     [false, true].map(simple => ({ role, backend, simple }))
   )))('keeps permitted personal links for $role (backend=$backend, simple=$simple)', async ({ role, backend, simple }) => {
