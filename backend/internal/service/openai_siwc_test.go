@@ -312,3 +312,55 @@ func TestSIWCAllHTTPEntryPointsReachDirectRouteWithIndependentToken(t *testing.T
 		})
 	}
 }
+
+func TestNormalizeSIWCBodyNamespaceDescription(t *testing.T) {
+	cases := []struct {
+		name  string
+		tools string
+		count int
+		want  map[int]string
+	}{
+		{
+			name:  "function only",
+			tools: `[{"type":"function","name":"a","description":"d","parameters":{"type":"object"}}]`,
+			count: 1,
+			want:  map[int]string{0: siwcDefaultNamespaceDescription},
+		},
+		{
+			name:  "web_search then function",
+			tools: `[{"type":"web_search"},{"type":"function","name":"a","parameters":{"type":"object"}}]`,
+			count: 2,
+			want:  map[int]string{1: siwcDefaultNamespaceDescription},
+		},
+		{
+			name:  "client namespace without description",
+			tools: `[{"type":"namespace","name":"mcp","tools":[{"type":"function","name":"x","parameters":{"type":"object"}}]}]`,
+			count: 1,
+			want:  map[int]string{0: "Tools in the mcp namespace."},
+		},
+		{
+			name:  "client namespace keeps description",
+			tools: `[{"type":"namespace","name":"mcp","description":"keep me","tools":[{"type":"function","name":"x","parameters":{"type":"object"}}]}]`,
+			count: 1,
+			want:  map[int]string{0: "keep me"},
+		},
+		{
+			name:  "client functions namespace with blank description merges local",
+			tools: `[{"type":"namespace","name":"functions","description":"","tools":[{"type":"function","name":"x","parameters":{"type":"object"}}]},{"type":"function","name":"a","parameters":{"type":"object"}}]`,
+			count: 1,
+			want:  map[int]string{0: siwcDefaultNamespaceDescription},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			body := []byte(`{"model":"gpt-5","input":"hi","tools":` + tc.tools + `}`)
+			out, err := normalizeSIWCBody(body)
+			require.NoError(t, err)
+			tools := gjson.GetBytes(out, "tools").Array()
+			require.Len(t, tools, tc.count)
+			for idx, desc := range tc.want {
+				require.Equal(t, desc, tools[idx].Get("description").String())
+			}
+		})
+	}
+}

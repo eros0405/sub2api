@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
@@ -13,6 +14,25 @@ import (
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
+
+// siwcDefaultNamespaceDescription describes the namespace that wraps top-level
+// function/custom tools. The public Responses API requires a non-empty
+// namespace description and rejects the request with
+// "Missing required parameter: 'tools[N].description'" otherwise.
+const siwcDefaultNamespaceDescription = "Function and custom tools provided by the client."
+
+// ensureSIWCNamespaceDescription fills a missing or blank namespace description
+// and keeps a non-empty client value unchanged.
+func ensureSIWCNamespaceDescription(namespace map[string]any) {
+	if desc, ok := namespace["description"].(string); ok && strings.TrimSpace(desc) != "" {
+		return
+	}
+	if name, _ := namespace["name"].(string); strings.TrimSpace(name) != "" && name != "functions" {
+		namespace["description"] = "Tools in the " + name + " namespace."
+		return
+	}
+	namespace["description"] = siwcDefaultNamespaceDescription
+}
 
 func normalizeSIWCBody(body []byte) ([]byte, error) {
 	var payload map[string]any
@@ -75,6 +95,7 @@ func normalizeSIWCBody(body []byte) ([]byte, error) {
 						return nil, infraerrors.BadRequest("OPENAI_SIWC_UNSUPPORTED_TOOL", "SIWC namespaces support function/custom tools")
 					}
 				}
+				ensureSIWCNamespaceDescription(tool)
 				grouped = append(grouped, tool)
 			case "web_search", "web_search_preview":
 				grouped = append(grouped, tool)
@@ -93,7 +114,7 @@ func normalizeSIWCBody(body []byte) ([]byte, error) {
 				}
 			}
 			if !merged {
-				grouped = append(grouped, map[string]any{"type": "namespace", "name": "functions", "tools": local})
+				grouped = append(grouped, map[string]any{"type": "namespace", "name": "functions", "description": siwcDefaultNamespaceDescription, "tools": local})
 			}
 		}
 		payload["tools"] = grouped
