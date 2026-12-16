@@ -36,6 +36,15 @@ func nextWithAPIKeyAdmissionOwner(c *gin.Context, apiKeyService *service.APIKeyS
 			lookup = apiKeyService.GetByKeyUncached
 		}
 	}
+	if _, ok := c.Get("oauth.principal"); ok {
+		lookup = func(ctx context.Context, token string) (*service.APIKey, error) {
+			p, err := apiKeyService.AppOAuth.Authenticate(ctx, token)
+			if err != nil || !p.Has("inference:invoke") {
+				return nil, service.ErrAPIKeyNotFound
+			}
+			return p.Key, nil
+		}
+	}
 	if apiKeyService != nil && lookup != nil && len(key.ConfiguredGroupIDs()) > 1 && key.GroupID != nil {
 		baseLookup, groupID := lookup, *key.GroupID
 		lookup = func(ctx context.Context, credential string) (*service.APIKey, error) {
@@ -125,7 +134,7 @@ func newAPIKeyAuthRevalidator(lookup func(context.Context, string) (*service.API
 		if latest.Status == service.StatusAPIKeyExpired || latest.IsExpired() {
 			return 0, service.NewAPIKeyQueueAuthRejected(service.ErrAPIKeyExpired)
 		}
-		if latest.Status == service.StatusAPIKeyQuotaExhausted || latest.IsQuotaExhausted() {
+		if _, paid := ctx.Value(prepaidVideoRead{}).(*service.VideoPrecharge); !paid && (latest.Status == service.StatusAPIKeyQuotaExhausted || latest.IsQuotaExhausted()) {
 			return 0, service.NewAPIKeyQueueAuthRejected(service.ErrAPIKeyQuotaExhausted)
 		}
 		if latest.User == nil || !latest.User.IsActive() {

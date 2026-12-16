@@ -100,6 +100,14 @@ func selectAPIKeyRequestGroup(c *gin.Context, keys *service.APIKeyService, subsc
 	// This capability comes only from the owner-authenticated panel's stored
 	// task, never from an HTTP header. Keep async lookups on their original
 	// authorized group instead of selecting a new cheapest group without a model.
+	if v, ok := c.Request.Context().Value(prepaidVideoRead{}).(*service.VideoPrecharge); ok && v.Task.GroupID != nil && v.Task.APIKeyID == key.ID && v.Task.UserID == key.UserID {
+		pinned, pinErr := keys.PinAPIKeyGroup(c.Request.Context(), key, *v.Task.GroupID)
+		if pinErr != nil {
+			AbortWithError(c, 403, "VIDEO_TASK_GROUP_UNAVAILABLE", "Video task group is unavailable")
+			return nil, pinErr
+		}
+		return pinned, nil
+	}
 	if groupID, _, ok := service.VideoTaskOwnerRoute(c.Request.Context(), key); ok && groupID != nil {
 		pinned, pinErr := keys.PinAPIKeyGroup(c.Request.Context(), key, *groupID)
 		if pinErr != nil {
@@ -224,6 +232,9 @@ func selectAPIKeyRequestGroup(c *gin.Context, keys *service.APIKeyService, subsc
 		return true
 	}
 	ctx := context.WithValue(c.Request.Context(), ctxkey.UserID, key.UserID)
+	if toolsRoute && strings.HasPrefix(c.FullPath(), "/v1/files") && !service.IsDeepseekFilesAnthropicRequest(c) {
+		ctx = service.WithOpenAIFileProbe(ctx)
+	}
 	if toolsRoute && (c.FullPath() == "/v1/files/:file_id" || c.FullPath() == "/v1/files/:file_id/content") {
 		ctx = service.WithDeepseekGroupFile(ctx, c.Param("file_id"))
 	}
