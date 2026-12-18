@@ -239,11 +239,31 @@ func (h *TeamHandler) DissolveTeam(c *gin.Context) {
 }
 
 type teamWalletTransferRequest struct {
-	Amount       float64                  `json:"amount" binding:"required"`
-	RefID        string                   `json:"ref_id"`
-	Note         string                   `json:"note"`
-	Password     string                   `json:"password"`
-	Verification *teamVerificationRequest `json:"verification"`
+	WaitForSettlement bool                     `json:"wait_for_settlement"`
+	Amount            float64                  `json:"amount" binding:"required"`
+	RefID             string                   `json:"ref_id"`
+	Note              string                   `json:"note"`
+	Password          string                   `json:"password"`
+	Verification      *teamVerificationRequest `json:"verification"`
+}
+
+// DepositPreview handles GET /api/v1/teams/:id/wallet/deposit/preview.
+func (h *TeamHandler) DepositPreview(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	userID, ok := h.requireInteractiveUser(c)
+	if !ok {
+		return
+	}
+	teamID, ok := parseTeamPathID(c, "id")
+	if !ok {
+		return
+	}
+	preview, err := h.teamService.DepositPreview(c.Request.Context(), teamID, userID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, preview)
 }
 
 // DepositToTeam handles POST /api/v1/teams/:id/wallet/deposit
@@ -266,7 +286,11 @@ func (h *TeamHandler) DepositToTeam(c *gin.Context) {
 	if !h.requireSensitiveVerification(c, userID, req.Verification, req.Password) {
 		return
 	}
-	res, err := h.teamService.DepositToTeam(c.Request.Context(), teamID, userID, req.Amount, req.RefID, req.Note)
+	deposit := h.teamService.DepositToTeam
+	if req.WaitForSettlement {
+		deposit = h.teamService.DepositAfterSettlement
+	}
+	res, err := deposit(c.Request.Context(), teamID, userID, req.Amount, req.RefID, req.Note)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -331,9 +355,11 @@ func downloadTeamCSV(c *gin.Context, filename string, write func(io.Writer) erro
 			c.Writer.Header().Del("Content-Type")
 			response.ErrorFrom(c, err)
 		} else {
-			// Never append an error envelope to a partially written CSV.
+			// A status or JSON error cannot replace an already-started CSV.
+			// Recovery propagates this sentinel so net/http closes the HTTP/1
+			// response without a final chunk or resets the HTTP/2 stream.
 			_ = c.Error(err)
-			c.Abort()
+			panic(http.ErrAbortHandler)
 		}
 	}
 }

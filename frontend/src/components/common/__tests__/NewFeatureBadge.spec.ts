@@ -23,6 +23,8 @@ describe('NewFeatureBadge', () => {
 
 
   it.each([
+    ['Codex video reads', NEW_FEATURE_NOTICES.codexVideoReadBridge],
+    ['Codex video audio', NEW_FEATURE_NOTICES.codexVideoReadAudio],
     ['company teams and white label subsites', NEW_FEATURE_NOTICES.companyCollaboration],
     ["Ollama Cloud", NEW_FEATURE_NOTICES.ollamaCloudPlatform],
     ["Composite account pool", NEW_FEATURE_NOTICES.compositeAccountPool],
@@ -77,6 +79,7 @@ describe('NewFeatureBadge', () => {
     ['account balance notification', NEW_FEATURE_NOTICES.accountOpsBalanceNotification],
     ['OpenAI cache write TTL', NEW_FEATURE_NOTICES.openaiCacheWriteTTL12h],
     ['model whitelist sync', NEW_FEATURE_NOTICES.modelWhitelistAutoSync],
+    ['native Catfk recharge', NEW_FEATURE_NOTICES.catfkRecharge],
     ['EasyPay refund code', NEW_FEATURE_NOTICES.easyPayRefundSuccessCode],
     ['payment provider fees', NEW_FEATURE_NOTICES.paymentProviderFees],
     ['settings save dock', NEW_FEATURE_NOTICES.settingsSaveDock],
@@ -106,6 +109,7 @@ describe('NewFeatureBadge', () => {
     ['team access requests', NEW_FEATURE_NOTICES.teamRequests],
     ['team activity', NEW_FEATURE_NOTICES.teamActivity],
     ['team reporting', NEW_FEATURE_NOTICES.teamReports],
+    ['team deposit review', NEW_FEATURE_NOTICES.teamDepositReview],
   ])('keeps %s dismissal shared and persistent across feature announcements', async (_feature, noticeId) => {
     const pinia = createPinia()
     setActivePinia(pinia)

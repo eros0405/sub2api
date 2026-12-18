@@ -272,7 +272,27 @@ func (r *teamRepository) ReserveRequest(ctx context.Context, lease string, amoun
 	return tx.Commit()
 }
 
-func (r *teamRepository) BeginPersonalTransferLease(ctx context.Context, user int64, id string) (bool, error) {
+func (r *teamRepository) BeginPersonalTransferLease(ctx context.Context, user int64, id string, origin service.PersonalLeaseOrigin) (bool, error) {
+	// A verified deposit may request one short gap between unpriced bills.
+	// Never hold the wallet lock while waiting or extend a request's wait when
+	// another deposit starts. A crashed depositor loses priority automatically.
+	until := time.Now().Add(service.TeamDepositWindow)
+	for {
+		acquired, err := r.tryPersonalTransferLease(ctx, user, id, origin, time.Now().Before(until))
+		if !errors.Is(err, errTeamDepositWaiting) {
+			return acquired, err
+		}
+		select {
+		case <-ctx.Done():
+			return false, ctx.Err()
+		case <-time.After(min(250*time.Millisecond, time.Until(until))):
+		}
+	}
+}
+
+var errTeamDepositWaiting = errors.New("personal deposit waiting for settlement")
+
+func (r *teamRepository) tryPersonalTransferLease(ctx context.Context, user int64, id string, origin service.PersonalLeaseOrigin, respectWindow bool) (bool, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
@@ -288,8 +308,18 @@ func (r *teamRepository) BeginPersonalTransferLease(ctx context.Context, user in
 	if err != nil {
 		return false, err
 	}
-	if _, err = tx.ExecContext(ctx, "INSERT INTO personal_transfer_leases(id,user_id) VALUES($1,$2)", id, user); err != nil {
+	res, err := tx.ExecContext(ctx, `INSERT INTO personal_transfer_leases
+		(id,user_id,funding_state,origin_api_key_id,origin_client_request_id,origin_turn)
+		SELECT $1,$2,'active',NULLIF($4::bigint,0),$5,NULLIF($6::integer,0) WHERE NOT $3 OR NOT EXISTS (
+			SELECT 1 FROM team_deposit_windows WHERE user_id=$2 AND expires_at > clock_timestamp())`,
+		id, user, respectWindow, origin.APIKeyID, origin.ClientRequestID, origin.Turn)
+	if err != nil {
 		return false, err
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return false, err
+	} else if n == 0 {
+		return false, errTeamDepositWaiting
 	}
 	return true, tx.Commit()
 }

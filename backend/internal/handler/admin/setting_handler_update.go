@@ -190,6 +190,8 @@ type UpdateSettingsRequest struct {
 	PurchaseSubscriptionURL     *string               `json:"purchase_subscription_url"`
 	TableDefaultPageSize        int                   `json:"table_default_page_size"`
 	TablePageSizeOptions        []int                 `json:"table_page_size_options"`
+	CatfkEnabled                *bool                 `json:"catfk_enabled"`
+	CatfkShopURL                *string               `json:"catfk_shop_url"`
 	CustomMenuItems             *[]dto.CustomMenuItem `json:"custom_menu_items"`
 	CustomEndpoints             *[]dto.CustomEndpoint `json:"custom_endpoints"`
 
@@ -1525,6 +1527,18 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		maxMenuItemIDLen      = 32
 	)
 
+	catfkEnabled := previousSettings.CatfkEnabled
+	if req.CatfkEnabled != nil {
+		catfkEnabled = *req.CatfkEnabled
+	}
+	catfkShopURL := previousSettings.CatfkShopURL
+	if req.CatfkShopURL != nil {
+		catfkShopURL = strings.TrimSuffix(strings.TrimSpace(*req.CatfkShopURL), "/")
+		if catfkShopURL != "" && !service.ValidCatfkShopURL(catfkShopURL) {
+			response.BadRequest(c, "Invalid Catfk shop URL")
+			return
+		}
+	}
 	customMenuJSON := previousSettings.CustomMenuItems
 	if req.CustomMenuItems != nil {
 		items := *req.CustomMenuItems
@@ -1932,6 +1946,8 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		PurchaseSubscriptionURL:                purchaseURL,
 		TableDefaultPageSize:                   req.TableDefaultPageSize,
 		TablePageSizeOptions:                   req.TablePageSizeOptions,
+		CatfkEnabled:                           catfkEnabled,
+		CatfkShopURL:                           catfkShopURL,
 		CustomMenuItems:                        customMenuJSON,
 		CustomEndpoints:                        customEndpointsJSON,
 		DefaultConcurrency:                     req.DefaultConcurrency,
@@ -2924,6 +2940,8 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		PurchaseSubscriptionURL:                                updatedSettings.PurchaseSubscriptionURL,
 		TableDefaultPageSize:                                   updatedSettings.TableDefaultPageSize,
 		TablePageSizeOptions:                                   updatedSettings.TablePageSizeOptions,
+		CatfkEnabled:                                           updatedSettings.CatfkEnabled,
+		CatfkShopURL:                                           updatedSettings.CatfkShopURL,
 		CustomMenuItems:                                        dto.ParseCustomMenuItems(updatedSettings.CustomMenuItems),
 		CustomEndpoints:                                        dto.ParseCustomEndpoints(updatedSettings.CustomEndpoints),
 		DefaultConcurrency:                                     updatedSettings.DefaultConcurrency,
