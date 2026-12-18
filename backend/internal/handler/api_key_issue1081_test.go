@@ -66,7 +66,7 @@ func TestIssue1081HTTPCreateUpdateRejectAndLegacyOmission(t *testing.T) {
 		c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: actor})
 		c.Next()
 	})
-	r.POST("/keys", h.Create)
+	r.POST("/keys", h.Create(nil))
 	r.PUT("/keys/:id", h.Update)
 	request := func(method, path, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))

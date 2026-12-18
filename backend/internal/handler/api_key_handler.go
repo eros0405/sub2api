@@ -33,6 +33,7 @@ func NewAPIKeyHandler(apiKeyService *service.APIKeyService) *APIKeyHandler {
 
 // CreateAPIKeyRequest represents the create API key request payload
 type CreateAPIKeyRequest struct {
+	UserID           *int64   `json:"user_id,omitempty" binding:"omitempty,gt=0"`
 	ConcurrencyLimit int      `json:"concurrency_limit" binding:"gte=0"`
 	Name             string   `json:"name" binding:"required"`
 	GroupIDs         []int64  `json:"group_ids"`
@@ -200,8 +201,12 @@ func (h *APIKeyHandler) GetByID(c *gin.Context) {
 }
 
 // Create handles creating a new API key
-// POST /api/v1/api-keys
-func (h *APIKeyHandler) Create(c *gin.Context) {
+// POST /api/v1/keys
+func (h *APIKeyHandler) Create(settings *service.SettingService) gin.HandlerFunc {
+	return func(c *gin.Context) { h.create(c, settings) }
+}
+
+func (h *APIKeyHandler) create(c *gin.Context, settings *service.SettingService) {
 	subject, ok := middleware2.GetAuthSubjectFromContext(c)
 	if !ok {
 		response.Unauthorized(c, "User not authenticated")
@@ -216,6 +221,21 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 	if err := validateAPIKeyCreateRequest(req); err != nil {
 		response.BadRequest(c, "Invalid request: numeric limits must be finite and non-negative, and expires_in_days must be greater than zero")
 		return
+	}
+
+	ownerID := subject.UserID
+	if req.UserID != nil && *req.UserID != subject.UserID {
+		role, _ := middleware2.GetUserRoleFromContext(c)
+		if role != service.RoleAdmin || c.GetString("auth_method") == service.AuditAuthMethodMCPOAuth {
+			response.Forbidden(c, "Only administrators can create API keys for other users")
+			return
+		}
+		if !middleware2.RequireAdminCompliance(c, settings) {
+			return
+		}
+		ownerID = *req.UserID
+		middleware2.SetAuditAction(c, "admin.api_keys.create_for_user")
+		middleware2.SetAuditExtra(c, map[string]any{"target_user_id": ownerID})
 	}
 
 	svcReq := service.CreateAPIKeyRequest{
@@ -242,7 +262,7 @@ func (h *APIKeyHandler) Create(c *gin.Context) {
 	}
 
 	executeUserIdempotentJSON(c, "user.api_keys.create", req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
-		key, err := h.apiKeyService.Create(ctx, subject.UserID, svcReq)
+		key, err := h.apiKeyService.Create(ctx, ownerID, svcReq)
 		if err != nil {
 			return nil, err
 		}

@@ -16,7 +16,7 @@ func TestVideoTaskRoutesRequireSession(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	RegisterUserRoutes(router.Group("/api/v1"), &handler.Handlers{},
-		func(c *gin.Context) { c.AbortWithStatus(http.StatusUnauthorized) },
+		func(c *gin.Context) { c.AbortWithStatus(http.StatusUnauthorized) }, nil,
 		func(c *gin.Context) { c.Next() }, nil, nil)
 	for _, path := range []string{"/api/v1/video-tasks", "/api/v1/video-tasks/1489f9a5-08cb-408e-9549-5ca9a0842ee0"} {
 		t.Run(path, func(t *testing.T) {

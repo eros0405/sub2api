@@ -45,7 +45,7 @@ func TestAPIKeyUsageSortSharesHeavyUserBucket(t *testing.T) {
 				c.Set(string(middleware.ContextKeyUserRole), c.GetHeader("Fixture-Role"))
 				c.Next()
 			})
-			RegisterUserRoutes(router.Group("/api/v1"), h, auth, middleware.AuditLogMiddleware(func(c *gin.Context) { c.Next() }), nil, middleware.NewPanelRateLimiter(client, settings))
+			RegisterUserRoutes(router.Group("/api/v1"), h, auth, nil, middleware.AuditLogMiddleware(func(c *gin.Context) { c.Next() }), nil, middleware.NewPanelRateLimiter(client, settings))
 			request := func(path, user, role string, status, calls int) {
 				t.Helper()
 				r := httptest.NewRequest("GET", path, nil)
