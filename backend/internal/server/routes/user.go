@@ -15,30 +15,17 @@ func RegisterUserRoutes(
 	v1 *gin.RouterGroup,
 	h *handler.Handlers,
 	jwtAuth middleware.JWTAuthMiddleware,
-	adminAuth middleware.AdminAuthMiddleware,
 	auditLog middleware.AuditLogMiddleware,
 	settingService *service.SettingService,
 	panelRateLimiter *middleware.PanelRateLimiter,
 ) {
-	// Only POST /keys accepts the site administrator key. All other user
-	// routes, including key reads and edits, keep their JWT-only boundary.
-	createAuth := func(c *gin.Context) {
-		if adminAuth != nil && c.GetHeader("x-api-key") != "" {
-			adminAuth(c)
-			return
-		}
-		jwtAuth(c)
-	}
-	panel := func(auth gin.HandlerFunc) *gin.RouterGroup {
-		authenticated := v1.Group("", auth)
-		authenticated.Use(middleware.BackendModeUserGuard(settingService))
-		// 面板全局按用户限流：防止单个账号高频刷接口打爆数据库
-		authenticated.Use(panelRateLimiter.Global())
-		// 用户管理面变更类操作入审计（含 TOTP 启用/禁用、step-up 验证、密码修改等安全事件）
-		authenticated.Use(gin.HandlerFunc(auditLog))
-		return authenticated
-	}
-	authenticated := panel(gin.HandlerFunc(jwtAuth))
+	authenticated := v1.Group("")
+	authenticated.Use(gin.HandlerFunc(jwtAuth))
+	authenticated.Use(middleware.BackendModeUserGuard(settingService))
+	// 面板全局按用户限流：防止单个账号高频刷接口打爆数据库
+	authenticated.Use(panelRateLimiter.Global())
+	// 用户管理面变更类操作入审计（含 TOTP 启用/禁用、step-up 验证、密码修改等安全事件）
+	authenticated.Use(gin.HandlerFunc(auditLog))
 	if h.QQBot != nil {
 		bot := authenticated.Group("/user/qqbot")
 		bot.GET("/binding", h.QQBot.Binding)
@@ -136,7 +123,7 @@ func RegisterUserRoutes(
 			// 必须在动态 /:id 路由之前注册，避免被参数路由吞掉。
 			keys.GET("/concurrency", h.APIKey.GetConcurrencyQueue)
 			keys.GET("/:id", h.APIKey.GetByID)
-			panel(createAuth).POST("/keys", h.APIKey.Create(settingService))
+			keys.POST("", h.APIKey.Create)
 			keys.PUT("/:id", h.APIKey.Update)
 			keys.DELETE("/:id", h.APIKey.Delete)
 		}

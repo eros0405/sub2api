@@ -7,9 +7,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/adminaccess"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 	"github.com/gin-gonic/gin"
@@ -39,57 +41,82 @@ func (r *keyOwnerKeys) Create(_ context.Context, key *service.APIKey) error {
 	return nil
 }
 
+type keyOwnerGroups struct{ service.GroupRepository }
+
+func (keyOwnerGroups) GetByID(_ context.Context, id int64) (*service.Group, error) {
+	return &service.Group{ID: id, Status: service.StatusActive, IsExclusive: id == 10}, nil
+}
+
+type keyOwnerAdmins struct{ scopedRouteUsers }
+
+func (r *keyOwnerAdmins) GetFirstAdmin(ctx context.Context) (*service.User, error) {
+	return r.GetByID(ctx, 9)
+}
+
+func (*keyOwnerAdmins) UpdateUserLastActiveAt(context.Context, int64, time.Time) error { return nil }
+
+type keyOwnerSettings struct{ service.SettingRepository }
+
+func (keyOwnerSettings) GetValue(_ context.Context, name string) (string, error) {
+	if name == service.SettingKeyAdminAPIKey {
+		return "fixture-global", nil
+	}
+	return "false", nil
+}
+
 func TestAPIKeyCreateOwner(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	users, keys := &keyOwnerUsers{}, &keyOwnerKeys{}
+	svc := service.NewAPIKeyService(keys, users, keyOwnerGroups{}, nil, nil, nil, &config.Config{})
+	admins := service.NewUserService(&keyOwnerAdmins{}, nil, nil, nil)
+	settings := service.NewSettingService(keyOwnerSettings{}, nil)
+	scoped := &scopedRouteKeys{}
+	settings.SetScopedAdminKeyRepository(scoped)
+	full, _, err := settings.CreateScopedAdminKey(context.Background(), service.ScopedAdminKeyInput{Name: "fixture", Enabled: true, ConfirmFullAccess: true, Policy: adminaccess.Policy{FullAccess: true}}, 9)
+	require.NoError(t, err)
+	authService := service.NewAuthService(nil, nil, nil, nil, &config.Config{JWT: config.JWTConfig{Secret: "key-owner-fixture", ExpireHour: 1}}, nil, nil, nil, nil, nil, nil, nil, nil)
+	actor, err := admins.GetByID(context.Background(), 9)
+	require.NoError(t, err)
+	token, err := authService.GenerateToken(context.Background(), actor)
+	require.NoError(t, err)
+	auth := middleware.NewAdminAuthMiddleware(authService, admins, settings, nil)
+	jwt := middleware.NewJWTAuthMiddleware(authService, admins, settings, nil)
+	router := gin.New()
+	h := &handler.Handlers{Admin: &handler.AdminHandlers{}, APIKey: handler.NewAPIKeyHandler(svc)}
+	audit := func(c *gin.Context) { c.Next() }
+	RegisterAdminRoutes(router.Group("/api/v1"), h, auth, audit, policyStepUp, nil, nil)
+	RegisterUserRoutes(router.Group("/api/v1"), h, jwt, audit, nil, nil)
+	const path = "/api/v1/admin/users/2/api-keys"
+	const self = "/api/v1/keys"
+	const body = `{"name":"fixture","group_id":9}`
 	for _, tc := range []struct {
-		name, role, adminKey, field string
-		status                      int
-		owner                       int64
+		name, path, credential, body string
+		status                       int
+		owner                        int64
 	}{
-		{"default self", "user", "", "", 200, 7},
-		{"explicit self", "user", "", ",\"user_id\":7", 200, 7},
-		{"user denied", "user", "", ",\"user_id\":12", 403, 0},
-		{"observer denied", "observer", "", ",\"user_id\":12", 403, 0},
-		{"MCP denied", "mcp", "", ",\"user_id\":12", 403, 0},
-		{"admin JWT", "admin", "", ",\"user_id\":12", 200, 12},
-		{"admin key", "", "valid", ",\"user_id\":12", 200, 12},
-		{"invalid key", "admin", "invalid", ",\"user_id\":12", 401, 0},
-		{"zero", "admin", "", ",\"user_id\":0", 400, 0},
-		{"missing user", "admin", "", ",\"user_id\":99", 404, 0},
+		{"full scoped", path, full, body, 200, 2},
+		{"global", path, "fixture-global", body, 200, 2},
+		{"admin JWT", path, token, body, 200, 2},
+		{"restricted", path, full, body, 403, 0},
+		{"conflicting body", path, full, `{"name":"fixture","user_id":3}`, 400, 0},
+		{"forbidden group", path, full, `{"name":"fixture","group_id":10}`, 403, 0},
+		{"invalid owner", "/api/v1/admin/users/0/api-keys", full, body, 400, 0},
+		{"missing user", "/api/v1/admin/users/99/api-keys", full, body, 404, 0},
+		{"self JWT", self, token, body, 200, 9},
+		{"self rejects global", self, "fixture-global", body, 401, 0},
+		{"self rejects scoped", self, full, body, 401, 0},
+		{"self rejects delegation", self, token, `{"name":"fixture","user_id":2}`, 400, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			users, keys := &keyOwnerUsers{}, &keyOwnerKeys{}
-			svc := service.NewAPIKeyService(keys, users, nil, nil, nil, nil, &config.Config{})
-			router := gin.New()
-			setActor := func(c *gin.Context, role string) {
-				c.Set(string(middleware.ContextKeyUser), middleware.AuthSubject{UserID: 7})
-				c.Set(string(middleware.ContextKeyUserRole), role)
-				c.Next()
+			scoped.item.Policy.FullAccess = tc.name != "restricted"
+			keys.created = nil
+			req := httptest.NewRequest("POST", tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			if tc.credential == token {
+				req.Header.Set("Authorization", "Bearer "+token)
+			} else {
+				req.Header.Set("x-api-key", tc.credential)
 			}
-			jwt := func(c *gin.Context) {
-				if tc.role == "" {
-					c.AbortWithStatus(401)
-					return
-				}
-				if tc.role == "mcp" {
-					c.Set("auth_method", service.AuditAuthMethodMCPOAuth)
-					setActor(c, service.RoleAdmin)
-					return
-				}
-				setActor(c, tc.role)
-			}
-			admin := func(c *gin.Context) {
-				if c.GetHeader("x-api-key") != "valid" {
-					c.AbortWithStatus(401)
-					return
-				}
-				c.Set("auth_method", service.AuditAuthMethodAdminAPIKey)
-				setActor(c, service.RoleAdmin)
-			}
-			var extra any
-			audit := func(c *gin.Context) { c.Next(); extra, _ = c.Get("audit_extra") }
-			RegisterUserRoutes(router.Group("/api/v1"), &handler.Handlers{APIKey: handler.NewAPIKeyHandler(svc)}, jwt, admin, audit, nil, nil)
-			req := httptest.NewRequest("POST", "/api/v1/keys", strings.NewReader("{\"name\":\"fixture\""+tc.field+"}"))
-			req.Header.Set("x-api-key", tc.adminKey)
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
 			require.Equal(t, tc.status, rec.Code, rec.Body.String())
@@ -100,15 +127,10 @@ func TestAPIKeyCreateOwner(t *testing.T) {
 			require.NotNil(t, keys.created)
 			require.Equal(t, tc.owner, keys.created.UserID)
 			require.Equal(t, tc.owner, users.lookedUp)
-			if tc.owner != 7 {
-				require.Equal(t, map[string]any{"target_user_id": tc.owner}, extra)
-			}
-			if tc.adminKey != "" {
-				req = httptest.NewRequest("GET", "/api/v1/keys", nil)
-				req.Header.Set("x-api-key", tc.adminKey)
-				rec = httptest.NewRecorder()
-				router.ServeHTTP(rec, req)
-				require.Equal(t, 401, rec.Code)
+			require.Equal(t, int64(9), *keys.created.GroupID)
+			require.Contains(t, rec.Body.String(), keys.created.Key)
+			if tc.path == path {
+				require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 			}
 		})
 	}

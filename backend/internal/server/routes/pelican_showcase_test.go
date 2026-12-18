@@ -63,7 +63,7 @@ func TestPublicPelicanRoutesRequireAPIKeyAndKeepUserAuth(t *testing.T) {
 	v1 := router.Group("/api/v1")
 	auth, repo, _ := newPelicanRouteAuth(config.RunModeStandard)
 	RegisterPublicPelicanShowcaseRoutes(v1, h, auth, nil)
-	RegisterUserRoutes(v1, h, func(c *gin.Context) { c.AbortWithStatus(http.StatusUnauthorized) }, nil, func(c *gin.Context) { c.Next() }, settings, nil)
+	RegisterUserRoutes(v1, h, func(c *gin.Context) { c.AbortWithStatus(http.StatusUnauthorized) }, func(c *gin.Context) { c.Next() }, settings, nil)
 	for _, tc := range []struct {
 		method, path string
 		status       int

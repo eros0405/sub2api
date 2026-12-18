@@ -200,19 +200,30 @@ func (h *APIKeyHandler) GetByID(c *gin.Context) {
 	response.Success(c, userAPIKeyResponse(c, key))
 }
 
-// Create handles creating a new API key
-// POST /api/v1/keys
-func (h *APIKeyHandler) Create(settings *service.SettingService) gin.HandlerFunc {
-	return func(c *gin.Context) { h.create(c, settings) }
-}
-
-func (h *APIKeyHandler) create(c *gin.Context, settings *service.SettingService) {
+// Create handles POST /api/v1/keys for the authenticated user only.
+func (h *APIKeyHandler) Create(c *gin.Context) {
 	subject, ok := middleware2.GetAuthSubjectFromContext(c)
 	if !ok {
 		response.Unauthorized(c, "User not authenticated")
 		return
 	}
+	h.create(c, subject.UserID, false)
+}
 
+// CreateForUser handles POST /api/v1/admin/users/:id/api-keys.
+func (h *APIKeyHandler) CreateForUser(c *gin.Context) {
+	ownerID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || ownerID <= 0 {
+		response.BadRequest(c, "Invalid user ID")
+		return
+	}
+	middleware2.SetAuditAction(c, "admin.api_keys.create_for_user")
+	middleware2.SetAuditExtra(c, map[string]any{"target_user_id": ownerID})
+	c.Header("Cache-Control", "no-store")
+	h.create(c, ownerID, true)
+}
+
+func (h *APIKeyHandler) create(c *gin.Context, ownerID int64, admin bool) {
 	var req CreateAPIKeyRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "Invalid request: "+err.Error())
@@ -223,19 +234,16 @@ func (h *APIKeyHandler) create(c *gin.Context, settings *service.SettingService)
 		return
 	}
 
-	ownerID := subject.UserID
-	if req.UserID != nil && *req.UserID != subject.UserID {
-		role, _ := middleware2.GetUserRoleFromContext(c)
-		if role != service.RoleAdmin || c.GetString("auth_method") == service.AuditAuthMethodMCPOAuth {
-			response.Forbidden(c, "Only administrators can create API keys for other users")
-			return
-		}
-		if !middleware2.RequireAdminCompliance(c, settings) {
-			return
-		}
-		ownerID = *req.UserID
-		middleware2.SetAuditAction(c, "admin.api_keys.create_for_user")
-		middleware2.SetAuditExtra(c, map[string]any{"target_user_id": ownerID})
+	// Reject stale clients rather than silently issuing a key to the wrong user.
+	if req.UserID != nil && *req.UserID != ownerID {
+		response.BadRequest(c, "user_id does not match the key owner")
+		return
+	}
+	scope := "user.api_keys.create"
+	if admin {
+		scope = "admin.api_keys.create_for_user"
+		// Gin's route template omits the actual ID. Include it in the idempotency fingerprint.
+		req.UserID = &ownerID
 	}
 
 	svcReq := service.CreateAPIKeyRequest{
@@ -261,7 +269,7 @@ func (h *APIKeyHandler) create(c *gin.Context, settings *service.SettingService)
 		svcReq.RateLimit7d = *req.RateLimit7d
 	}
 
-	executeUserIdempotentJSON(c, "user.api_keys.create", req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
+	executeUserIdempotentJSON(c, scope, req, service.DefaultWriteIdempotencyTTL(), func(ctx context.Context) (any, error) {
 		key, err := h.apiKeyService.Create(ctx, ownerID, svcReq)
 		if err != nil {
 			return nil, err

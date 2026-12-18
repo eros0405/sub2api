@@ -15,50 +15,40 @@ func AdminComplianceGuard(settingService *service.SettingService) gin.HandlerFun
 			c.Next()
 			return
 		}
-		if isAdminComplianceBypassPath(c.Request.URL.Path) {
+		if settingService == nil || isAdminComplianceBypassPath(c.Request.URL.Path) {
 			c.Next()
 			return
 		}
 
-		if RequireAdminCompliance(c, settingService) {
-			c.Next()
+		subject, ok := GetAuthSubjectFromContext(c)
+		if !ok {
+			AbortWithError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authorization required")
+			return
 		}
-	}
-}
 
-// RequireAdminCompliance also guards admin-only actions on self-service endpoints.
-func RequireAdminCompliance(c *gin.Context, settingService *service.SettingService) bool {
-	if settingService == nil {
-		return true
-	}
-	subject, ok := GetAuthSubjectFromContext(c)
-	if !ok {
-		AbortWithError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authorization required")
-		return false
-	}
+		acknowledged, err := settingService.IsAdminComplianceAcknowledged(c.Request.Context(), subject.UserID)
+		if err != nil {
+			AbortWithError(c, http.StatusInternalServerError, "INTERNAL_ERROR", "Internal server error")
+			return
+		}
+		if acknowledged {
+			c.Next()
+			return
+		}
 
-	acknowledged, err := settingService.IsAdminComplianceAcknowledged(c.Request.Context(), subject.UserID)
-	if err != nil {
-		AbortWithError(c, http.StatusInternalServerError, "INTERNAL_ERROR", "Internal server error")
-		return false
+		c.JSON(http.StatusLocked, gin.H{
+			"code":    "ADMIN_COMPLIANCE_ACK_REQUIRED",
+			"message": "administrator compliance acknowledgement is required",
+			"metadata": gin.H{
+				"version":          service.AdminComplianceVersion,
+				"document_path_zh": service.AdminComplianceDocumentPathZH,
+				"document_path_en": service.AdminComplianceDocumentPathEN,
+				"document_url_zh":  service.AdminComplianceDocumentURLZH,
+				"document_url_en":  service.AdminComplianceDocumentURLEN,
+			},
+		})
+		c.Abort()
 	}
-	if acknowledged {
-		return true
-	}
-
-	c.JSON(http.StatusLocked, gin.H{
-		"code":    "ADMIN_COMPLIANCE_ACK_REQUIRED",
-		"message": "administrator compliance acknowledgement is required",
-		"metadata": gin.H{
-			"version":          service.AdminComplianceVersion,
-			"document_path_zh": service.AdminComplianceDocumentPathZH,
-			"document_path_en": service.AdminComplianceDocumentPathEN,
-			"document_url_zh":  service.AdminComplianceDocumentURLZH,
-			"document_url_en":  service.AdminComplianceDocumentURLEN,
-		},
-	})
-	c.Abort()
-	return false
 }
 
 func isAdminComplianceBypassPath(path string) bool {

@@ -780,6 +780,7 @@ DELETE	/api/v1/admin/users/:id	dangerous	admin	none	false	true	-
 GET	/api/v1/admin/users/:id	read	admin	none	false	true	users.read
 PUT	/api/v1/admin/users/:id	dangerous	admin	handler	false	true	-
 GET	/api/v1/admin/users/:id/api-keys	secret	admin	none	false	true	-
+POST	/api/v1/admin/users/:id/api-keys	secret	admin	none	false	true	-
 GET	/api/v1/admin/users/:id/attributes	read	admin	none	false	true	users.read
 PUT	/api/v1/admin/users/:id/attributes	write	admin	none	false	true	-
 POST	/api/v1/admin/users/:id/auth-identities	write	admin	none	false	true	-

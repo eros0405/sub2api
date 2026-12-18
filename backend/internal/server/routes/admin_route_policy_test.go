@@ -263,6 +263,7 @@ func TestAdminRoutePolicyAuthenticationContract(t *testing.T) {
 				{"GET", "/api/v1/admin/settings/admin-api-keys", false, false, false},
 				{"GET", "/api/v1/admin/accounts/data", true, false, true},
 				{"POST", "/api/v1/admin/system/restart", false, false, true},
+				{"POST", "/api/v1/admin/users/2/api-keys", false, false, true},
 				{"GET", "/api/v1/admin/payment/orders", false, false, true},
 			} {
 				want := 403

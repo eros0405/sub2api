@@ -58,7 +58,7 @@ func TestAPIKeyUserJSONCannotWriteAdministratorModelPolicy(t *testing.T) {
 		c.Set(string(middleware2.ContextKeyUser), middleware2.AuthSubject{UserID: 2})
 		c.Next()
 	})
-	router.POST("/api/v1/api-keys", h.Create(nil))
+	router.POST("/api/v1/api-keys", h.Create)
 	router.PUT("/api/v1/api-keys/:id", h.Update)
 
 	post := httptest.NewRequest(http.MethodPost, "/api/v1/api-keys", bytes.NewBufferString(`{"name":"created","model_mapping":{"gpt-6.1-sol":"gpt-5.6-sol"},"reasoning_effort":"ultra","context_token_limit":1,"allow_long_context":false,"allowed_account_ids":[1]}`))
