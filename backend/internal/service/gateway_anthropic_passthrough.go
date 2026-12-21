@@ -198,7 +198,7 @@ func (s *GatewayService) buildUpstreamRequestAnthropicAPIKeyPassthrough(
 	if c != nil && c.Request != nil {
 		for key, values := range c.Request.Header {
 			lowerKey := strings.ToLower(strings.TrimSpace(key))
-			if !allowedHeaders[lowerKey] {
+			if !account.AllowsClientRequestHeader(lowerKey) {
 				continue
 			}
 			wireKey := resolveWireCasing(key)
