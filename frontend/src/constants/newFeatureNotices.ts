@@ -4,6 +4,8 @@
  * browser; use a new ID to announce the feature again in a later release.
  */
 export const NEW_FEATURE_NOTICES = {
+  announcementHeader: 'announcement-header-ticker-v1',
+  publicTransit: 'public-transit-v1',
   codexVideoReadBridge: 'codex-video-read-bridge-v1',
   codexVideoReadAudio: 'codex-video-read-audio-v1',
   usageDiscountPreview: 'usage-discount-preview-20261214',
@@ -67,6 +69,8 @@ export const NEW_FEATURE_NOTICES = {
   headerOverrideVariables: 'header-override-identity-variables',
   domesticRouteAutoSchedule: 'domestic-route-auto-schedule',
   modelPlazaCurrency: 'model-plaza-display-currency-20261121',
+  modelPlazaMode: 'model-plaza-v2-initial-announcement',
+  modelPlazaPerformance: 'model-plaza-group-performance-v1',
   exaSearch: 'exa-search-provider',
   claudeWindowCost: 'claude-window-cost-estimate',
   openaiVideos: 'openai-videos-endpoint-capability',
@@ -176,5 +180,6 @@ export const NEW_FEATURE_NOTICES = {
   nativeCNPlatforms: 'native-mimo-doubao-hunyuan-platforms-v1',
   openaiRelayIgnoreDefaultTier: 'openai-relay-ignore-default-tier-v1',
   openaiAutoResetWindows: 'openai-auto-reset-windows-v1',
+  globalPriceCatalog: 'global-model-price-catalog-v1',
   catfkRecharge: 'native-catfk-recharge-v1',
 } as const
