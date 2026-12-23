@@ -530,6 +530,9 @@ func buildAccountForCreate(input *CreateAccountInput, accountExtra map[string]an
 	if err := ValidateAccountProbePenaltyExtra(accountExtra); err != nil {
 		return nil, err
 	}
+	if err := validateOpenAINativeHTTPOptions(input.Platform, input.Type, accountExtra); err != nil {
+		return nil, err
+	}
 	if err := ValidateOpenAIRequestTimezoneExtra(input.Platform, accountExtra); err != nil {
 		return nil, err
 	}
@@ -570,6 +573,7 @@ func buildAccountForCreate(input *CreateAccountInput, accountExtra map[string]an
 		Notes:                    normalizeAccountNotes(input.Notes),
 		Platform:                 input.Platform,
 		Type:                     input.Type,
+		StreamOnly:               input.StreamOnly != nil && *input.StreamOnly,
 		Credentials:              input.Credentials,
 		Extra:                    accountExtra,
 		ProxyID:                  input.ProxyID,
@@ -921,6 +925,9 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		if err != nil {
 			return nil, err
 		}
+		if err := validateOpenAINativeHTTPOptions(account.Platform, effectiveType, normalizedExtra); err != nil {
+			return nil, err
+		}
 		if err := ValidateOpenAIRequestTimezoneExtra(account.Platform, normalizedExtra); err != nil {
 			return nil, err
 		}
@@ -1255,6 +1262,9 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 	if input.AutoPauseOnExpired != nil {
 		account.AutoPauseOnExpired = *input.AutoPauseOnExpired
 	}
+	if input.StreamOnly != nil {
+		account.StreamOnly = *input.StreamOnly
+	}
 
 	// 先验证分组是否存在（在任何写操作之前）
 	if input.GroupIDs != nil {
@@ -1451,6 +1461,15 @@ func (s *adminServiceImpl) UpdateAccountExtra(ctx context.Context, id int64, upd
 			return err
 		}
 		if err := ValidateOpenAILongContextBillingExtra(account.Platform, updates); err != nil {
+			return err
+		}
+	}
+	if _, exists := updates[openAIAzureResponseHeadersKey]; exists || updates["openai_responses_mode"] == "follow_inbound" {
+		account, err := loadAccount()
+		if err != nil {
+			return err
+		}
+		if err := validateOpenAINativeHTTPOptions(account.Platform, account.Type, updates); err != nil {
 			return err
 		}
 	}

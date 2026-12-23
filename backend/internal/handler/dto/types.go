@@ -82,6 +82,8 @@ type APIKey struct {
 	ContextTokenLimit int               `json:"context_token_limit"`
 	AllowLongContext  bool              `json:"allow_long_context"`
 
+	PelicanSelfTest bool `json:"pelican_self_test,omitempty"`
+
 	// CurrentConcurrency is the real-time active request count for this API key.
 	CurrentConcurrency int `json:"current_concurrency"`
 
@@ -141,6 +143,7 @@ type Group struct {
 	ImagePrice1K       *float64 `json:"image_price_1k"`
 	ImagePrice2K       *float64 `json:"image_price_2k"`
 	ImagePrice4K       *float64 `json:"image_price_4k"`
+	ImagePrice8K       *float64 `json:"image_price_8k"`
 	VideoPrice480P     *float64 `json:"video_price_480p"`
 	VideoPrice720P     *float64 `json:"video_price_720p"`
 	VideoPrice1080P    *float64 `json:"video_price_1080p"`
@@ -232,6 +235,7 @@ type AdminGroup struct {
 }
 
 type Account struct {
+	StreamOnly             bool                            `json:"stream_only"`
 	UpstreamChannelBinding *service.UpstreamChannelBinding `json:"upstream_channel_binding,omitempty"`
 	ID                     int64                           `json:"id"`
 	Name                   string                          `json:"name"`
@@ -365,6 +369,7 @@ type Account struct {
 // repeated account_groups and groups object graphs. Fetch /admin/accounts/:id
 // for the complete Account DTO when editing or inspecting an account.
 type AccountListItem struct {
+	StreamOnly             bool                            `json:"stream_only"`
 	UpstreamChannelBinding *service.UpstreamChannelBinding `json:"upstream_channel_binding,omitempty"`
 	ID                     int64                           `json:"id"`
 	Name                   string                          `json:"name"`

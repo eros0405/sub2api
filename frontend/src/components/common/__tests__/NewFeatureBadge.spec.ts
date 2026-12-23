@@ -23,6 +23,11 @@ describe('NewFeatureBadge', () => {
 
 
   it.each([
+    ['Anthropic Beta allowlists', NEW_FEATURE_NOTICES.betaPolicyAllowlists],
+    ['Pelican self tests', NEW_FEATURE_NOTICES.pelicanSelfTests],
+    ['Channel funds ledger', NEW_FEATURE_NOTICES.fundsLedger],
+    ['User recharge records', NEW_FEATURE_NOTICES.userRechargeRecords],
+    ['Channel cost records', NEW_FEATURE_NOTICES.channelCostRecords],
     ['Global model price catalog', NEW_FEATURE_NOTICES.globalPriceCatalog],
     ['Public transit export', NEW_FEATURE_NOTICES.publicTransit],
     ['Codex video reads', NEW_FEATURE_NOTICES.codexVideoReadBridge],
@@ -63,9 +68,15 @@ describe('NewFeatureBadge', () => {
     ['Free UltraFast', NEW_FEATURE_NOTICES.groupFreeUltrafast],
     ['OAuth-only forced Fast / UltraFast', NEW_FEATURE_NOTICES.groupForcedTierOAuthOnly],
     ['force UltraFast', NEW_FEATURE_NOTICES.groupForceUltrafast],
+    ['OpenAI native HTTP routing', NEW_FEATURE_NOTICES.openaiFollowInbound],
+    ['Azure response headers', NEW_FEATURE_NOTICES.openaiAzureResponseHeaders],
     ['passthrough model filter', NEW_FEATURE_NOTICES.passthroughModelFilter],
     ['Vertex multi-region', NEW_FEATURE_NOTICES.vertexMultiRegion],
     ['OpenAI Videos', NEW_FEATURE_NOTICES.openaiVideos],
+    ['API key video read', NEW_FEATURE_NOTICES.apiKeyVideoRead],
+    ['8K image pricing', NEW_FEATURE_NOTICES.geminiImage8kPricing],
+    ['SearchApi provider', NEW_FEATURE_NOTICES.searchApiProvider],
+    ['Rolling restart', NEW_FEATURE_NOTICES.rollingRestart],
     ['BPS account search', NEW_FEATURE_NOTICES.bpsAccountSearch],
     ['mature providers', NEW_FEATURE_NOTICES.matureProviders],
     ['provider key import', NEW_FEATURE_NOTICES.matureProviderImport],

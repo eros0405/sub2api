@@ -8,6 +8,7 @@ import enCommon from "@/i18n/locales/en/common";
 import enSettings from "@/i18n/locales/en/admin/settings";
 import zhCommon from "@/i18n/locales/zh/common";
 import zhSettings from "@/i18n/locales/zh/admin/settings";
+import TotpStepUpDialog from "@/components/auth/TotpStepUpDialog.vue";
 import SettingsView from "../SettingsView.vue";
 import { apiClient } from "@/api/client";
 import NewFeatureBadge from "@/components/common/NewFeatureBadge.vue";
@@ -52,6 +53,9 @@ const {
   updateAccountPerformanceSettings,
   getRectifierSettings,
   getBetaPolicySettings,
+  updateBetaPolicySettings,
+  listBetaAccounts,
+  listBetaGroups,
   getUpstreamBillingProbeSettings,
   updateUpstreamBillingProbeSettings,
   getOllamaCloudUsageSettings,
@@ -91,6 +95,9 @@ const {
   updateAccountPerformanceSettings: vi.fn().mockImplementation(async (payload) => payload),
   getRectifierSettings: vi.fn(),
   getBetaPolicySettings: vi.fn(),
+  updateBetaPolicySettings: vi.fn(),
+  listBetaAccounts: vi.fn(),
+  listBetaGroups: vi.fn(),
   getUpstreamBillingProbeSettings: vi.fn().mockResolvedValue({
     enabled: true,
     interval_minutes: 30,
@@ -137,14 +144,17 @@ vi.mock("@/api", () => ({
       updateAccountPerformanceSettings,
       getRectifierSettings,
       getBetaPolicySettings,
+      updateBetaPolicySettings,
     },
     accounts: {
+      list: listBetaAccounts,
       getUpstreamBillingProbeSettings,
       updateUpstreamBillingProbeSettings,
       getOllamaCloudUsageSettings,
       updateOllamaCloudUsageSettings,
     },
     groups: {
+      list: listBetaGroups,
       getAll: getGroups,
     },
     proxies: {
@@ -616,6 +626,7 @@ function mountView() {
         teleport: true,
         ThemeCustomizer: true,
         AppLayout: AppLayoutStub,
+        AdminAccessKeysSettings: true,
         Select: SelectStub,
         Toggle: ToggleStub,
         Icon: true,
@@ -947,7 +958,7 @@ describe("admin SettingsView payment visible method controls", () => {
     const add = wrapper.findAll('button').find(b => b.text() === 'admin.settings.webSearchEmulation.addProvider');
     await add!.trigger('click');
     const providerSelect = wrapper.findAll('select').find(s => s.find('option[value="deepseek"]').exists())!;
-    expect(providerSelect.findAll('option').map(o => o.attributes('value'))).toEqual(['brave', 'tavily', 'deepseek', 'exa']);
+    expect(providerSelect.findAll('option').map(o => o.attributes('value'))).toEqual(['brave', 'tavily', 'deepseek', 'exa', 'searchapi']);
     await providerSelect.setValue('deepseek');
     expect(wrapper.text()).toContain('admin.settings.webSearchEmulation.deepSeekHint');
     await wrapper.get('input[placeholder="admin.settings.webSearchEmulation.apiKeyPlaceholder"]').setValue('fictional-deepseek-key');
@@ -1142,6 +1153,80 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(updateSettings).not.toHaveBeenCalled();
   });
 
+  it("saves and clears each Beta's account and group exceptions independently", async () => {
+    const first = { beta_token: "test-a", action: "filter", scope: "all" };
+    const second = {
+      beta_token: "test-b", action: "pass", scope: "apikey",
+      model_whitelist: ["example-*"], fallback_action: "filter", allow_group_ids: [77],
+    };
+    getBetaPolicySettings.mockResolvedValue({ rules: [first, second] });
+    updateBetaPolicySettings.mockReset().mockImplementation(async payload => payload);
+    listBetaAccounts.mockReset().mockResolvedValue({
+      pages: 1, items: [{ id: 12, name: "Account A", platform: "anthropic" }],
+    });
+    listBetaGroups.mockReset().mockResolvedValue({
+      pages: 1, items: [{ id: 34, name: "Group X", platform: "anthropic" }],
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+    expect(listBetaAccounts).not.toHaveBeenCalled();
+    expect(listBetaGroups).not.toHaveBeenCalled();
+    const pickers = wrapper.findAll("fieldset[data-kind]");
+    expect(pickers).toHaveLength(4);
+    for (const picker of pickers.slice(0, 2)) {
+      await picker.get("button").trigger("click");
+      const choice = await vi.waitFor(() => picker.get('input[type="checkbox"]'));
+      await choice.setValue(true);
+    }
+    const save = wrapper.get('[data-testid="save-beta-policy"]');
+    await save.trigger("click");
+    await flushPromises();
+    expect(updateBetaPolicySettings).toHaveBeenCalledWith({ rules: [
+      expect.objectContaining({ ...first, allow_account_ids: [12], allow_group_ids: [34] }),
+      expect.objectContaining({ ...second, allow_account_ids: [] }),
+    ] });
+    expect(pickers[3].get("[data-selected-id]").text()).toContain("#77");
+    for (const picker of pickers.slice(0, 2)) {
+      await picker.get("[data-selected-id]").trigger("click");
+    }
+    await save.trigger("click");
+    await flushPromises();
+    expect(updateBetaPolicySettings).toHaveBeenLastCalledWith({ rules: [
+      expect.objectContaining({ allow_account_ids: [], allow_group_ids: [] }),
+      expect.objectContaining({ allow_group_ids: [77] }),
+    ] });
+  });
+
+  it("prevents a failed policy read from overwriting the Beta rules", async () => {
+    getBetaPolicySettings.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ rules: [] });
+    const wrapper = mountView();
+    await flushPromises();
+    expect(wrapper.find('[data-testid="save-beta-policy"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="retry-beta-policy"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.find('[data-testid="save-beta-policy"]').exists()).toBe(true);
+  });
+
+  it("shares the Beta allowlist announcement between the gateway tab and each rule", async () => {
+    getBetaPolicySettings.mockResolvedValue({ rules: ["a", "b"].map(beta_token => ({
+      beta_token, scope: "all", action: "filter",
+    })) });
+    const notices = (view: ReturnType<typeof mountView>) => view.findAllComponents(NewFeatureBadge)
+      .filter(b => b.props("noticeId") === NEW_FEATURE_NOTICES.betaPolicyAllowlists)
+      .flatMap(b => b.findAll('[data-testid="new-feature-badge"]'));
+    const wrapper = mountView();
+    await flushPromises();
+    expect(notices(wrapper)).toHaveLength(3);
+    await notices(wrapper)[1].trigger("click");
+    await flushPromises();
+    expect(notices(wrapper)).toHaveLength(0);
+    wrapper.unmount();
+    const reloaded = mountView();
+    await flushPromises();
+    expect(notices(reloaded)).toHaveLength(0);
+  });
+
   it("keeps tab badges in the normal tab flow so dismissing one reserves no space", async () => {
     const wrapper = mountView();
     await flushPromises();
@@ -1156,8 +1241,8 @@ describe("admin SettingsView payment visible method controls", () => {
     await tabBadge("gateway").trigger("click");
     await flushPromises();
 
-    // The five gateway notices each occupy their own place in tab flow.
-    for (let remaining = 4; remaining > 0; remaining--) {
+    // Each of the seven gateway notices occupies its own place in tab flow.
+    for (let remaining = 6; remaining > 0; remaining--) {
       expect(tabBadge("gateway").exists()).toBe(true);
       await tabBadge("gateway").trigger("click");
       await flushPromises();
@@ -2193,6 +2278,87 @@ describe("admin SettingsView payment visible method controls", () => {
     );
   });
 
+  it("does not replay stale security switches when saving another tab", async () => {
+    getSettings.mockResolvedValue({
+      ...baseSettingsResponse,
+      step_up_enabled: false,
+      session_binding_enabled: false,
+    });
+    const wrapper = mountView();
+    await flushPromises();
+
+    const current = {
+      ...baseSettingsResponse,
+      totp_enabled: true,
+      step_up_enabled: true,
+      session_binding_enabled: true,
+      passkey_enabled: false,
+    };
+    updateSettings.mockImplementation(async (payload) => ({ ...current, ...payload }));
+    await wrapper.get('[data-testid="compact-home-toggle"]').setValue(true);
+    await wrapper.get("form").trigger("submit.prevent");
+    await flushPromises();
+
+    await openSecurityTab(wrapper);
+    expect(wrapper.get<HTMLInputElement>('[data-testid="totp-toggle"]').element.checked).toBe(true);
+    expect(wrapper.get<HTMLInputElement>('[data-testid="step-up-toggle"]').element.checked).toBe(true);
+    await wrapper.get('[data-testid="compact-home-toggle"]').setValue(false);
+    await wrapper.get("form").trigger("submit.prevent");
+    await flushPromises();
+
+    expect(updateSettings.mock.calls.map(([payload]) => payload.compact_home_enabled)).toEqual([true, false]);
+    for (const [payload] of updateSettings.mock.calls) {
+      expect(payload).not.toHaveProperty("totp_enabled");
+      expect(payload).not.toHaveProperty("step_up_enabled");
+      expect(payload).not.toHaveProperty("passkey_enabled");
+      expect(payload).not.toHaveProperty("session_binding_enabled");
+    }
+  });
+
+  it("keeps an explicit step-up disable across verification without replaying TOTP", async () => {
+    getSettings.mockResolvedValue({
+      ...baseSettingsResponse,
+      step_up_enabled: true,
+      totp_enabled: true,
+      totp_encryption_key_configured: true,
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await openSecurityTab(wrapper);
+    const totp = wrapper.get('[data-testid="totp-toggle"]');
+    await totp.setValue(false);
+    await totp.setValue(true);
+    await wrapper.get('[data-testid="step-up-toggle"]').setValue(false);
+    updateSettings.mockRejectedValueOnce({ reason: "STEP_UP_REQUIRED" });
+    await wrapper.get("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(updateSettings).toHaveBeenCalledTimes(1);
+    const prompt = wrapper.getComponent(TotpStepUpDialog).props("controller");
+    expect(prompt.visible.value).toBe(true);
+    prompt.onVerified();
+    await flushPromises();
+
+    expect(updateSettings).toHaveBeenCalledTimes(2);
+    for (const [payload] of updateSettings.mock.calls) {
+      expect(payload.step_up_enabled).toBe(false);
+      expect(payload).not.toHaveProperty("totp_enabled");
+    }
+  });
+
+  it("retries explicit TOTP edits after a failed save and clears them only on success", async () => {
+    getSettings.mockResolvedValue({ ...baseSettingsResponse, totp_encryption_key_configured: true });
+    const wrapper = mountView();
+    await flushPromises();
+    await openSecurityTab(wrapper);
+    await wrapper.get('[data-testid="totp-toggle"]').setValue(true);
+    updateSettings.mockRejectedValueOnce(new Error("save failed"));
+    for (let i = 0; i < 3; i++) {
+      await wrapper.get("form").trigger("submit.prevent");
+      await flushPromises();
+    }
+    expect(updateSettings.mock.calls.map(([payload]) => payload.totp_enabled)).toEqual([true, true, undefined]);
+  });
+
   it("shows valid passkey RP configuration and persists the sign-in toggle", async () => {
     const wrapper = mountView();
 
@@ -2892,9 +3058,15 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(payload.grok_video_source_url_enabled).toBe(false);
   });
 
-  it.each([0, 1])("persists the 409 Beta notice dismissal from entry %s without dismissing other features", async (index) => {
-    const old = NEW_FEATURE_NOTICES.protocolFeatureSwitches;
-    const notice = NEW_FEATURE_NOTICES.openai409OmitEncryptedHistory;
+  it.each([
+    [NEW_FEATURE_NOTICES.openai409OmitEncryptedHistory, 0],
+    [NEW_FEATURE_NOTICES.openai409OmitEncryptedHistory, 1],
+    [NEW_FEATURE_NOTICES.openaiSameUserContinuation, 0],
+    [NEW_FEATURE_NOTICES.openaiSameUserContinuation, 1],
+  ] as const)("persists %s dismissal from entry %s without dismissing other features", async (notice, index) => {
+    const old = notice === NEW_FEATURE_NOTICES.openaiSameUserContinuation
+      ? NEW_FEATURE_NOTICES.openai409OmitEncryptedHistory
+      : NEW_FEATURE_NOTICES.protocolFeatureSwitches;
     localStorage.setItem('sub2api:new-feature-notices:v1:41', JSON.stringify([old]));
     const wrapper = mountView();
     await flushPromises();
@@ -2915,6 +3087,45 @@ describe("admin SettingsView payment visible method controls", () => {
       .flatMap(b => b.findAll('[data-testid="new-feature-badge"]'))).toHaveLength(0);
     const later = mount(NewFeatureBadge, { props: { noticeId: 'fixture-next-409-beta-notice', userId: 41 }, global: { plugins: [createPinia()] } });
     expect(later.find('[data-testid="new-feature-badge"]').exists()).toBe(true);
+  });
+
+  it("defaults same-user continuation off and saves only an explicit opt-in with 409 recovery", async () => {
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+    const toggle = wrapper.get<HTMLInputElement>('[data-testid="openai-same-user-continuation-toggle"]');
+    expect(toggle.element.checked).toBe(false);
+    expect(toggle.element.disabled).toBe(true);
+    await wrapper.get('[data-testid="openai-409-omit-encrypted-history-toggle"]').setValue(true);
+    expect(toggle.element.disabled).toBe(false);
+    expect(toggle.element.checked).toBe(false);
+    await toggle.setValue(true);
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(updateSettings.mock.calls.at(-1)?.[0]).toMatchObject({
+      openai_same_user_continuation_enabled: true,
+      openai_409_omit_encrypted_history_enabled: true,
+    });
+  });
+
+  it("loads same-user continuation and allows disabling it independently", async () => {
+    getSettings.mockResolvedValueOnce({
+      ...baseSettingsResponse,
+      openai_409_omit_encrypted_history_enabled: true,
+      openai_same_user_continuation_enabled: true,
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await openGatewayTab(wrapper);
+    const toggle = wrapper.get<HTMLInputElement>('[data-testid="openai-same-user-continuation-toggle"]');
+    expect(toggle.element.checked).toBe(true);
+    await toggle.setValue(false);
+    await wrapper.find("form").trigger("submit.prevent");
+    await flushPromises();
+    expect(updateSettings.mock.calls.at(-1)?.[0]).toMatchObject({
+      openai_same_user_continuation_enabled: false,
+      openai_409_omit_encrypted_history_enabled: true,
+    });
   });
 
   it("loads and saves the 409 encrypted history omission Beta", async () => {

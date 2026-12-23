@@ -87,6 +87,18 @@
                 />
                 <NewFeatureBadge
                   v-if="tab.key === 'gateway'"
+                  :notice-id="NEW_FEATURE_NOTICES.betaPolicyAllowlists"
+                  :user-id="authStore.user?.id"
+                  class="settings-tab-badge"
+                />
+                <NewFeatureBadge
+                  v-if="tab.key === 'gateway'"
+                  :notice-id="NEW_FEATURE_NOTICES.openaiSameUserContinuation"
+                  :user-id="authStore.user?.id"
+                  class="settings-tab-badge"
+                />
+                <NewFeatureBadge
+                  v-if="tab.key === 'gateway'"
                   :notice-id="NEW_FEATURE_NOTICES.deepSeekSearch"
                   :user-id="authStore.user?.id"
                   class="settings-tab-badge"
@@ -957,11 +969,17 @@
                 {{ t("common.loading") }}
               </div>
 
+              <div v-else-if="betaPolicyLoadFailed" role="alert" class="text-sm text-red-600">
+                {{ t("admin.settings.betaPolicy.loadFailed") }}
+                <button type="button" data-testid="retry-beta-policy" class="underline" @click="loadBetaPolicySettings">
+                  {{ t("common.retry") }}
+                </button>
+              </div>
               <template v-else>
                 <!-- Rule Cards -->
                 <div
-                  v-for="rule in betaPolicyForm.rules"
-                  :key="rule.beta_token"
+                  v-for="(rule, index) in betaPolicyForm.rules"
+                  :key="rule.beta_token + ':' + index"
                   class="rounded-lg border border-gray-200 p-4 dark:border-dark-600"
                 >
                   <div class="mb-3 flex items-center gap-2">
@@ -1026,6 +1044,31 @@
                       {{ t("admin.settings.betaPolicy.errorMessageHint") }}
                     </p>
                   </div>
+
+                  <section class="mt-4 space-y-2 rounded-lg bg-gray-50 p-3 dark:bg-dark-800">
+                    <h3 class="flex items-center gap-2 text-sm font-medium text-gray-800 dark:text-gray-100">
+                      {{ t("admin.settings.betaPolicy.allowlist") }}
+                      <NewFeatureBadge
+                        :notice-id="NEW_FEATURE_NOTICES.betaPolicyAllowlists"
+                        :user-id="authStore.user?.id"
+                      />
+                    </h3>
+                    <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">
+                      {{ t("admin.settings.betaPolicy.allowlistHint") }}
+                    </p>
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <BetaAllowlistPicker
+                        v-model="rule.allow_account_ids"
+                        kind="account"
+                        :disabled="betaPolicySaving"
+                      />
+                      <BetaAllowlistPicker
+                        v-model="rule.allow_group_ids"
+                        kind="group"
+                        :disabled="betaPolicySaving"
+                      />
+                    </div>
+                  </section>
 
                   <!-- Quick Presets (only for tokens with presets) -->
                   <div v-if="betaPresets[rule.beta_token]?.length" class="mt-3">
@@ -1180,6 +1223,7 @@
                 >
                   <button
                     type="button"
+                    data-testid="save-beta-policy"
                     @click="saveBetaPolicySettings"
                     :disabled="betaPolicySaving"
                     class="btn btn-primary btn-sm"
@@ -1840,6 +1884,7 @@
                 </div>
                 <Toggle
                   v-model="form.totp_enabled"
+                  data-testid="totp-toggle"
                   :disabled="!form.totp_encryption_key_configured"
                 />
               </div>
@@ -1915,7 +1960,7 @@
                     {{ t("admin.settings.security.stepUpHint") }}
                   </p>
                 </div>
-                <Toggle v-model="form.step_up_enabled" />
+                <Toggle v-model="form.step_up_enabled" data-testid="step-up-toggle" />
               </div>
 
               <!-- 会话 IP/UA 绑定 -->
@@ -5722,6 +5767,7 @@
 
               <EncryptedHistory409Settings
                 v-model="form.openai_409_omit_encrypted_history_enabled"
+                v-model:same-user="form.openai_same_user_continuation_enabled"
                 :user-id="authStore.user?.id"
               />
               <EncryptedHistory400Settings
@@ -6334,6 +6380,7 @@
                     class="text-sm font-medium text-gray-700 dark:text-gray-300"
                   >
                     {{ t("admin.settings.webSearchEmulation.providers") }}
+                    <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.searchApiProvider" :user-id="authStore.user?.id" />
                   </label>
                   <button
                     type="button"
@@ -6383,6 +6430,7 @@
                           { value: 'tavily', label: 'Tavily' },
                           { value: 'deepseek', label: 'DeepSeek' },
                           { value: 'exa', label: 'Exa' },
+                          { value: 'searchapi', label: 'SearchApi' },
                         ]"
                         class="w-36"
                         @click.stop
@@ -8022,6 +8070,7 @@
                 {{ t('admin.settings.features.pelicanShowcase.movedLink') }}
                 <span aria-hidden="true">→</span>
               </router-link>
+              <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.pelicanSelfTests" :user-id="authStore.user?.id" class="ml-2" />
             </p>
           </div>
         </div>
@@ -8220,8 +8269,9 @@
 
         <div class="card" data-testid="support-ticket-settings">
           <div class="border-b border-gray-100 px-6 py-4 dark:border-dark-700">
-            <h2 id="settings-section-features-support-tickets" tabindex="-1" class="text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 id="settings-section-features-support-tickets" tabindex="-1" class="flex items-center gap-2 text-lg font-semibold text-gray-900 dark:text-white">
               {{ t('admin.settings.features.supportTickets.title') }}
+              <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.supportTicketAttachments" :user-id="authStore.user?.id" />
             </h2>
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
               {{ t('admin.settings.features.supportTickets.description') }}
@@ -8305,6 +8355,139 @@
                   {{ t('admin.settings.features.supportTickets.maxOpenHint', { max: SUPPORT_TICKET_MAX_OPEN_LIMIT }) }}
                 </p>
               </div>
+              <div class="grid gap-5 sm:grid-cols-2">
+                <div class="space-y-1">
+                  <label for="support-ticket-attachment-max-size" class="input-label">{{ t('admin.settings.features.supportTickets.attachmentMaxSize') }}</label>
+                  <input
+                    id="support-ticket-attachment-max-size"
+                    v-model.number="form.support_ticket_config.attachment_max_size_mb"
+                    class="input w-40"
+                    type="number"
+                    min="1"
+                    :max="SUPPORT_TICKET_ATTACHMENT_MAX_SIZE_MB_LIMIT"
+                    step="1"
+                    required
+                  />
+                  <p class="text-xs text-gray-500 dark:text-gray-400">
+                    {{ t('admin.settings.features.supportTickets.attachmentMaxSizeHint', { max: SUPPORT_TICKET_ATTACHMENT_MAX_SIZE_MB_LIMIT }) }}
+                  </p>
+                </div>
+                <div class="space-y-1">
+                  <label for="support-ticket-attachment-max-per-message" class="input-label">{{ t('admin.settings.features.supportTickets.attachmentMaxPerMessage') }}</label>
+                  <input
+                    id="support-ticket-attachment-max-per-message"
+                    v-model.number="form.support_ticket_config.attachment_max_per_message"
+                    class="input w-40"
+                    type="number"
+                    min="1"
+                    :max="SUPPORT_TICKET_ATTACHMENT_MAX_PER_MESSAGE_LIMIT"
+                    step="1"
+                    required
+                  />
+                  <p class="text-xs text-gray-500 dark:text-gray-400">
+                    {{ t('admin.settings.features.supportTickets.attachmentMaxPerMessageHint', { max: SUPPORT_TICKET_ATTACHMENT_MAX_PER_MESSAGE_LIMIT }) }}
+                  </p>
+                </div>
+              </div>
+              <div class="space-y-1">
+                <label for="support-ticket-min-age" class="input-label">{{ t('admin.settings.features.supportTickets.minAccountAgeDays') }}</label>
+                <input
+                  id="support-ticket-min-age"
+                  v-model.number="form.support_ticket_config.min_account_age_days"
+                  class="input w-40"
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                />
+                <p class="text-xs text-gray-500 dark:text-gray-400">
+                  {{ t('admin.settings.features.supportTickets.minAccountAgeDaysHint') }}
+                </p>
+              </div>
+              <div class="space-y-1">
+                <label for="support-ticket-min-recharge" class="input-label">{{ t('admin.settings.features.supportTickets.minTotalRecharge') }}</label>
+                <input
+                  id="support-ticket-min-recharge"
+                  v-model.number="form.support_ticket_config.min_total_recharge"
+                  class="input w-40"
+                  type="number"
+                  min="0"
+                  step="any"
+                  required
+                />
+                <p class="text-xs text-gray-500 dark:text-gray-400">
+                  {{ t('admin.settings.features.supportTickets.minTotalRechargeHint') }}
+                </p>
+              </div>
+              <div class="space-y-1">
+                <label for="support-ticket-max-chars" class="input-label">{{ t('admin.settings.features.supportTickets.maxMessageChars') }}</label>
+                <input
+                  id="support-ticket-max-chars"
+                  v-model.number="form.support_ticket_config.max_message_chars"
+                  class="input w-40"
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                />
+                <p class="text-xs text-gray-500 dark:text-gray-400">
+                  {{ t('admin.settings.features.supportTickets.maxMessageCharsHint') }}
+                </p>
+              </div>
+              <div class="space-y-1">
+                <label for="support-ticket-max-pending" class="input-label">{{ t('admin.settings.features.supportTickets.maxPendingUserMessages') }}</label>
+                <input
+                  id="support-ticket-max-pending"
+                  v-model.number="form.support_ticket_config.max_pending_user_messages"
+                  class="input w-40"
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                />
+                <p class="text-xs text-gray-500 dark:text-gray-400">
+                  {{ t('admin.settings.features.supportTickets.maxPendingUserMessagesHint') }}
+                </p>
+              </div>
+              <div class="space-y-1">
+                <label for="support-ticket-violation-limit" class="input-label">{{ t('admin.settings.features.supportTickets.violationLimit') }}</label>
+                <input
+                  id="support-ticket-violation-limit"
+                  v-model.number="form.support_ticket_config.violation_limit"
+                  class="input w-40"
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                />
+              </div>
+              <div class="space-y-1">
+                <label for="support-ticket-violation-window" class="input-label">{{ t('admin.settings.features.supportTickets.violationWindowHours') }}</label>
+                <input
+                  id="support-ticket-violation-window"
+                  v-model.number="form.support_ticket_config.violation_window_hours"
+                  class="input w-40"
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                />
+              </div>
+              <div class="space-y-1">
+                <label for="support-ticket-temp-ban-hours" class="input-label">{{ t('admin.settings.features.supportTickets.tempBanHours') }}</label>
+                <input
+                  id="support-ticket-temp-ban-hours"
+                  v-model.number="form.support_ticket_config.temp_ban_hours"
+                  class="input w-40"
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                />
+                <p class="text-xs text-gray-500 dark:text-gray-400">
+                  {{ t('admin.settings.features.supportTickets.punishmentHint') }}
+                </p>
+              </div>
               <div class="space-y-1">
                 <label for="support-ticket-notice" class="input-label">{{ t('admin.settings.features.supportTickets.notice') }}</label>
                 <textarea
@@ -8318,6 +8501,45 @@
                 <p class="text-xs text-gray-500 dark:text-gray-400">
                   {{ t('admin.settings.features.supportTickets.noticeHint', { max: SUPPORT_TICKET_NOTICE_MAX }) }}
                 </p>
+              </div>
+              <div class="space-y-4 border-t border-gray-100 pt-5 dark:border-dark-700" data-testid="support-ticket-ai-review-settings">
+                <div class="flex items-center justify-between gap-4">
+                  <div>
+                    <label for="support-ticket-ai-review-enabled" class="flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+                      {{ t('admin.settings.features.supportTickets.aiReview') }}
+                      <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.supportTicketAIReview" :user-id="authStore.user?.id" />
+                    </label>
+                    <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                      {{ t('admin.settings.features.supportTickets.aiReviewHint') }}
+                    </p>
+                  </div>
+                  <Toggle id="support-ticket-ai-review-enabled" v-model="form.support_ticket_config.ai_review.enabled" />
+                </div>
+                <template v-if="form.support_ticket_config.ai_review.enabled">
+                  <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="space-y-1">
+                      <label class="input-label">{{ t('admin.settings.features.supportTickets.aiReviewGroup') }}</label>
+                      <Select
+                        v-model="form.support_ticket_config.ai_review.group_id"
+                        :options="supportTicketAIGroupOptions"
+                        :placeholder="t('admin.settings.features.supportTickets.aiReviewGroupPlaceholder')"
+                        data-testid="support-ticket-ai-group"
+                      />
+                    </div>
+                    <div class="space-y-1">
+                      <label class="input-label">{{ t('admin.settings.features.supportTickets.aiReviewModel') }}</label>
+                      <Select
+                        v-model="form.support_ticket_config.ai_review.model"
+                        :options="supportTicketAIModelOptions"
+                        :placeholder="t('admin.settings.features.supportTickets.aiReviewModelPlaceholder')"
+                        data-testid="support-ticket-ai-model"
+                      />
+                    </div>
+                  </div>
+                  <p class="text-xs text-gray-500 dark:text-gray-400">
+                    {{ t('admin.settings.features.supportTickets.aiReviewModelHint') }}
+                  </p>
+                </template>
               </div>
             </template>
           </div>
@@ -10042,6 +10264,7 @@ import type {
   DefaultSubscriptionSetting,
   DefaultPlatformQuotasMap,
   OpenAIFastPolicyRule,
+  BetaPolicyRule,
   WeChatConnectMode,
   WebSearchEmulationConfig,
   WebSearchProviderConfig,
@@ -10058,6 +10281,8 @@ import type { ProviderInstance } from "@/types/payment";
 import AppLayout from "@/components/layout/AppLayout.vue";
 import Icon from "@/components/icons/Icon.vue";
 import {
+  SUPPORT_TICKET_ATTACHMENT_MAX_PER_MESSAGE_LIMIT,
+  SUPPORT_TICKET_ATTACHMENT_MAX_SIZE_MB_LIMIT,
   SUPPORT_TICKET_CATEGORY_MAX,
   SUPPORT_TICKET_MAX_CATEGORIES,
   SUPPORT_TICKET_MAX_OPEN_LIMIT,
@@ -10114,6 +10339,7 @@ import GroupQualityRoutingSettings from "@/components/admin/GroupQualityRoutingS
 import SmartOpsSidebarSettings from "@/components/settings/SmartOpsSidebarSettings.vue";
 import ErrorRequestSettings from '@/components/settings/ErrorRequestSettings.vue';
 import NewFeatureBadge from "@/components/common/NewFeatureBadge.vue";
+import BetaAllowlistPicker from "@/components/admin/settings/BetaAllowlistPicker.vue";
 import GroupSelector from "@/components/common/GroupSelector.vue";
 import { NEW_FEATURE_NOTICES } from "@/constants/newFeatureNotices";
 import { DEFAULT_SMART_OPS_HIDDEN_MENU_ITEMS } from "@/constants/smartOpsMenu";
@@ -10340,17 +10566,10 @@ const rectifierForm = reactive({
 
 // Beta Policy 状态
 const betaPolicyLoading = ref(true);
+const betaPolicyLoadFailed = ref(false);
 const betaPolicySaving = ref(false);
 const betaPolicyForm = reactive({
-  rules: [] as Array<{
-    beta_token: string;
-    action: "pass" | "filter" | "block";
-    scope: "all" | "oauth" | "apikey" | "bedrock";
-    error_message?: string;
-    model_whitelist?: string[];
-    fallback_action?: "pass" | "filter" | "block";
-    fallback_error_message?: string;
-  }>,
+  rules: [] as BetaPolicyRule[],
 });
 
 // OpenAI Fast/Flex Policy 状态
@@ -11123,6 +11342,7 @@ const form = reactive<SettingsForm>({
   grok_default_base_url_mode: "cli",
   grok_video_source_url_enabled: false,
   openai_409_omit_encrypted_history_enabled: false,
+  openai_same_user_continuation_enabled: false,
   openai_400_omit_encrypted_history_enabled: false,
   // Identity patch (Claude -> Gemini)
   enable_identity_patch: true,
@@ -11220,7 +11440,21 @@ const form = reactive<SettingsForm>({
   plugin_management_enabled: false,
   // Support tickets (网站工单) switch + form config
   support_ticket_enabled: false,
-  support_ticket_config: { categories: [] as string[], max_open_per_user: 5, notice: '' },
+  support_ticket_config: {
+    categories: [] as string[],
+    max_open_per_user: 5,
+    notice: '',
+    min_account_age_days: 7,
+    min_total_recharge: 500,
+    max_message_chars: 10000,
+    max_pending_user_messages: 5,
+    violation_limit: 3,
+    violation_window_hours: 24,
+    temp_ban_hours: 24,
+    attachment_max_size_mb: 5,
+    attachment_max_per_message: 4,
+    ai_review: { enabled: false, group_id: 0, model: '' },
+  },
   // Affiliate (邀请返利) feature switch
   affiliate_enabled: false,
   agent_reseller_enabled: false,
@@ -12228,6 +12462,22 @@ const claudeSyncedVersionLabel = computed(() => {
   });
 });
 
+// Other tabs can save this form too. Only send a security switch if the
+// operator changed it since the last successful load or save in this view.
+const securitySwitchKeys = [
+  "totp_enabled",
+  "passkey_enabled",
+  "session_binding_enabled",
+  "step_up_enabled",
+] as const;
+const savedSecuritySwitches = new Map<(typeof securitySwitchKeys)[number], boolean>();
+
+function rememberSecuritySwitches() {
+  for (const key of securitySwitchKeys) {
+    savedSecuritySwitches.set(key, form[key]);
+  }
+}
+
 async function loadSettings() {
   loading.value = true;
   loadFailed.value = false;
@@ -12242,6 +12492,10 @@ async function loadSettings() {
         (form as Record<string, unknown>)[key] = value;
       }
     }
+    // A settings payload saved before AI review existed has no ai_review key;
+    // the wholesale assign above would drop the form default and break the
+    // ticket card bindings, so restore the default shape when it is absent.
+    form.support_ticket_config.ai_review ??= { enabled: false, group_id: 0, model: '' };
     form.smart_ops_hidden_menu_items = [...(settings.smart_ops_hidden_menu_items ?? DEFAULT_SMART_OPS_HIDDEN_MENU_ITEMS)];
     savedBalanceMergeEnabled = !!settings.balance_merge_settlement_enabled;
     balanceMergeUserIDsText.value = (settings.balance_merge_settlement_user_ids ?? []).join(", ");
@@ -12421,6 +12675,8 @@ async function loadSettings() {
       openaiFastPolicyLoaded.value = true;
     }
 
+    rememberSecuritySwitches();
+
     // Load web search emulation config separately
     await loadWebSearchConfig();
   } catch (error: unknown) {
@@ -12451,6 +12707,58 @@ function findNextAvailableSubscriptionGroup(
   const existing = new Set(existingGroupIDs);
   return subscriptionGroups.value.find((group) => !existing.has(group.id));
 }
+
+// Support ticket AI pre-review: groups load the first time tickets are on;
+// the model candidates follow the selected group.
+const supportTicketAIGroups = ref<AdminGroup[]>([]);
+const supportTicketAIModels = ref<string[]>([]);
+let supportTicketAIGroupsLoaded = false;
+
+const supportTicketAIGroupOptions = computed<SelectOption[]>(() =>
+  supportTicketAIGroups.value.map((group) => ({ value: group.id, label: group.name })),
+);
+const supportTicketAIModelOptions = computed<SelectOption[]>(() =>
+  supportTicketAIModels.value.map((model) => ({ value: model, label: model })),
+);
+
+async function loadSupportTicketAIGroups() {
+  if (supportTicketAIGroupsLoaded) return;
+  supportTicketAIGroupsLoaded = true;
+  try {
+    const groups = await adminAPI.groups.getAll();
+    supportTicketAIGroups.value = groups.filter((group) => group.status === "active");
+  } catch (_error: unknown) {
+    supportTicketAIGroups.value = [];
+  }
+}
+
+async function loadSupportTicketAIModels(groupId: number) {
+  if (!groupId) {
+    supportTicketAIModels.value = [];
+    return;
+  }
+  try {
+    supportTicketAIModels.value = await adminAPI.groups.getModelAllowlistCandidates(groupId);
+  } catch (_error: unknown) {
+    supportTicketAIModels.value = [];
+  }
+}
+
+watch(
+  () => form.support_ticket_enabled,
+  (enabled) => {
+    if (enabled) {
+      loadSupportTicketAIGroups();
+      loadSupportTicketAIModels(form.support_ticket_config.ai_review?.group_id ?? 0);
+    }
+  },
+);
+watch(
+  () => form.support_ticket_config.ai_review?.group_id,
+  (groupId) => {
+    loadSupportTicketAIModels(groupId);
+  },
+);
 
 function addDefaultSubscription() {
   if (subscriptionGroups.value.length === 0) return;
@@ -12741,10 +13049,6 @@ async function saveSettings() {
       promo_code_enabled: form.promo_code_enabled,
       invitation_code_enabled: form.invitation_code_enabled,
       password_reset_enabled: form.password_reset_enabled,
-      totp_enabled: form.totp_enabled,
-      passkey_enabled: form.passkey_enabled,
-      session_binding_enabled: form.session_binding_enabled,
-      step_up_enabled: form.step_up_enabled,
       // 清空数字框时 v-model.number 会得到空串，后端 int 字段解析空串会 400 拒绝整次保存；
       // 空/非法值回退默认 180（与后端 parseAuditLogRetentionDays("") 语义一致，0 仍表示永久保留）。
       audit_log_retention_days: Number.isFinite(form.audit_log_retention_days)
@@ -12918,6 +13222,7 @@ async function saveSettings() {
       grok_default_base_url_mode: form.grok_default_base_url_mode,
       grok_video_source_url_enabled: form.grok_video_source_url_enabled,
       openai_409_omit_encrypted_history_enabled: form.openai_409_omit_encrypted_history_enabled,
+      openai_same_user_continuation_enabled: form.openai_same_user_continuation_enabled,
       openai_400_omit_encrypted_history_enabled: form.openai_400_omit_encrypted_history_enabled,
       enable_identity_patch: form.enable_identity_patch,
       identity_patch_prompt: form.identity_patch_prompt,
@@ -13098,6 +13403,20 @@ async function saveSettings() {
         categories: form.support_ticket_config.categories.map((category) => category.trim()).filter(Boolean),
         max_open_per_user: Number(form.support_ticket_config.max_open_per_user) || 5,
         notice: form.support_ticket_config.notice,
+        min_account_age_days: Math.max(0, Math.trunc(Number(form.support_ticket_config.min_account_age_days) || 0)),
+        min_total_recharge: Math.max(0, Number(form.support_ticket_config.min_total_recharge) || 0),
+        max_message_chars: Math.max(0, Math.trunc(Number(form.support_ticket_config.max_message_chars) || 0)),
+        max_pending_user_messages: Math.max(0, Math.trunc(Number(form.support_ticket_config.max_pending_user_messages) || 0)),
+        violation_limit: Math.max(0, Math.trunc(Number(form.support_ticket_config.violation_limit) || 0)),
+        violation_window_hours: Math.max(0, Math.trunc(Number(form.support_ticket_config.violation_window_hours) || 0)),
+        temp_ban_hours: Math.max(0, Math.trunc(Number(form.support_ticket_config.temp_ban_hours) || 0)),
+        attachment_max_size_mb: Number(form.support_ticket_config.attachment_max_size_mb) || 5,
+        attachment_max_per_message: Number(form.support_ticket_config.attachment_max_per_message) || 4,
+        ai_review: {
+          enabled: form.support_ticket_config.ai_review?.enabled ?? false,
+          group_id: Number(form.support_ticket_config.ai_review?.group_id) || 0,
+          model: (form.support_ticket_config.ai_review?.model ?? '').trim(),
+        },
       },
       // Affiliate (邀请返利) feature switch
       affiliate_enabled: form.affiliate_enabled,
@@ -13174,6 +13493,12 @@ async function saveSettings() {
     );
     appendAuthSourceDefaultsToUpdateRequest(payload, authSourceDefaults);
 
+    for (const [key, saved] of savedSecuritySwitches) {
+      if (form[key] !== saved) {
+        payload[key] = form[key];
+      }
+    }
+
     const updated = await settingsStepUp.run(() =>
       adminAPI.settings.updateSettings(payload),
     );
@@ -13188,6 +13513,7 @@ async function saveSettings() {
       }
     }
     form.smart_ops_hidden_menu_items = [...adminSettingsStore.smartOpsHiddenMenuItems];
+    rememberSecuritySwitches();
     if (updated.openai_oauth_scheduling_rate_multiplier === null) {
       form.openai_oauth_scheduling_rate_multiplier = null;
     }
@@ -13824,9 +14150,11 @@ async function loadBetaPolicySettings() {
   betaPolicyLoading.value = true;
   try {
     const settings = await adminAPI.settings.getBetaPolicySettings();
+    if (!Array.isArray(settings.rules)) throw new Error("Invalid Beta policy");
     betaPolicyForm.rules = settings.rules;
-  } catch (_error: unknown) {
-    // Silent fail - settings will use defaults
+    betaPolicyLoadFailed.value = false;
+  } catch {
+    betaPolicyLoadFailed.value = true;
   } finally {
     betaPolicyLoading.value = false;
   }
@@ -13916,6 +14244,8 @@ async function saveBetaPolicySettings() {
       const hasWhitelist = whitelist && whitelist.length > 0;
       return {
         beta_token: rule.beta_token,
+        allow_account_ids: rule.allow_account_ids ?? [],
+        allow_group_ids: rule.allow_group_ids ?? [],
         action: rule.action,
         scope: rule.scope,
         error_message: rule.error_message,
