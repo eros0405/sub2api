@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -123,7 +124,8 @@ func (s *ScheduledTestService) loadStrictQualityPatrol(ctx context.Context) (*St
 		return &cfg, nil
 	}
 	raw, err := s.settings.GetValue(ctx, SettingKeyStrictQualityPatrol)
-	if err != nil {
+	// A never-saved configuration is normal and means "use the defaults".
+	if err != nil && !errors.Is(err, ErrSettingNotFound) {
 		return nil, err
 	}
 	if strings.TrimSpace(raw) == "" {

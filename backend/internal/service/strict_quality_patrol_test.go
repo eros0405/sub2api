@@ -186,7 +186,11 @@ type patrolSettings struct {
 }
 
 func (s *patrolSettings) GetValue(_ context.Context, key string) (string, error) {
-	return s.values[key], nil
+	value, ok := s.values[key]
+	if !ok {
+		return "", ErrSettingNotFound
+	}
+	return value, nil
 }
 func (s *patrolSettings) Set(_ context.Context, key, value string) error {
 	s.values[key] = value
@@ -282,6 +286,15 @@ func enabledPatrolConfig() StrictQualityPatrolConfig {
 	cfg.GroupIDs = []int64{10}
 	cfg.ModelID = "gpt-6.3-astra"
 	return cfg
+}
+
+func TestGetStrictQualityPatrolReturnsDefaultsWhenNeverSaved(t *testing.T) {
+	svc := &ScheduledTestService{settings: &patrolSettings{values: map[string]string{}}}
+
+	cfg, err := svc.GetStrictQualityPatrol(context.Background())
+
+	require.NoError(t, err)
+	require.Equal(t, DefaultStrictQualityPatrolConfig(), *cfg)
 }
 
 func TestSyncStrictQualityPatrolExpandsGroupMembers(t *testing.T) {
