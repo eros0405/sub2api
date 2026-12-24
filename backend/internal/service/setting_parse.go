@@ -388,6 +388,8 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 	}
 	result := &SystemSettings{
 		RegistrationEnabled:                    settings[SettingKeyRegistrationEnabled] == "true",
+		emailCodeProtectionRaw:                 settings[SettingKeyEmailCodeProtection],
+		EmailCodeProtection:                    parseEmailCodeProtection(settings[SettingKeyEmailCodeProtection]),
 		LoginRateLimitEnabled:                  settings[SettingKeyLoginRateLimitEnabled] != "false",
 		RegistrationIPLimitEnabled:             settings[SettingKeyRegistrationIPLimitEnabled] != "false",
 		EmailVerifyEnabled:                     emailVerifyEnabled,
