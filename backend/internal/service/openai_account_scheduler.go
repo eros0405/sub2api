@@ -3542,6 +3542,9 @@ func (s *OpenAIGatewayService) isOpenAIAccountTransportCompatible(account *Accou
 		return false
 	}
 	if requiredTransport == OpenAIUpstreamTransportResponsesWebsocketV2Ingress {
+		if s.isOpenAIWSIngressHandshakeCooling(account.ID) {
+			return false
+		}
 		if account.Platform == PlatformGrok {
 			return true
 		}
@@ -3555,6 +3558,9 @@ func (s *OpenAIGatewayService) isOpenAIAccountTransportCompatible(account *Accou
 		default:
 			return false
 		}
+	}
+	if requiredTransport == OpenAIUpstreamTransportResponsesWebsocketV2HTTPBridgeFallback {
+		return s.CanBridgeOpenAIWSIngressViaHTTP(account, requestedModels...)
 	}
 	return s.getOpenAIWSProtocolResolver().Resolve(account).Transport == requiredTransport
 }

@@ -421,6 +421,7 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 		TurnstileEnabled:                       settings[SettingKeyTurnstileEnabled] == "true",
 		TurnstileSiteKey:                       settings[SettingKeyTurnstileSiteKey],
 		TurnstileSecretKeyConfigured:           settings[SettingKeyTurnstileSecretKey] != "",
+		TurnstileLoginExemptThreshold:          parseTurnstileLoginExemptThreshold(settings[SettingKeyTurnstileLoginExemptThreshold]),
 		TencentCaptchaEnabled:                  settings[SettingKeyTencentCaptchaEnabled] == "true",
 		TencentCaptchaAppID:                    settings[SettingKeyTencentCaptchaAppID],
 		TencentCaptchaAppSecretKeyConfigured:   settings[SettingKeyTencentCaptchaAppSecretKey] != "",

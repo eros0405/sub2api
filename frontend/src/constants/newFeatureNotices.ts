@@ -5,6 +5,7 @@
  */
 export const NEW_FEATURE_NOTICES = {
   emailCodeProtection: 'email-code-abuse-protection-v1',
+  turnstileLoginRechargeExemption: 'turnstile-login-recharge-exemption-v1',
   betaPolicyAllowlists: 'anthropic-beta-policy-allowlists-v1',
   groupPublishedModels: 'group-published-models-control-v1',
   fundsLedger: 'channel-funds-ledger-20261221',
@@ -120,6 +121,7 @@ export const NEW_FEATURE_NOTICES = {
   priorityCacheWeight: 'priority-cache-weight-initial-announcement',
   openai409OmitEncryptedHistory: 'openai-409-omit-encrypted-history-beta',
   openaiSameUserContinuation: 'openai-same-user-continuation',
+  openaiWebSocketIngress: 'openai-websocket-ingress-adaptive-v1',
   openai400OmitEncryptedHistory: 'openai-400-omit-encrypted-history-beta',
   userIdCopy: 'user-id-copy-initial-announcement',
   accountAverageCache: 'account-average-cache-initial-announcement',
@@ -164,6 +166,7 @@ export const NEW_FEATURE_NOTICES = {
   apiKeyContextTokenLimit: 'api-key-context-token-limit-initial-announcement',
   apiKeyAccountAllowlist: 'api-key-account-allowlist-v1',
   usageRecordsApi: 'usage-records-api-initial-announcement',
+  apiKeyDailyQuota: 'api-key-daily-quota-initial-announcement',
   apiKeyUsageDateRange: 'api-key-usage-date-range-initial-announcement',
   providerProfit: 'profit-operations-provider-reconciliation',
   profitOperationsToday: 'profit-operations-today-filter-initial-announcement',

@@ -373,7 +373,9 @@ export default {
         siteKeyHint: '从 Cloudflare Dashboard 获取',
         cloudflareDashboard: 'Cloudflare Dashboard',
         secretKeyHint: '服务端验证密钥（请保密）',
-        secretKeyConfiguredHint: '密钥已配置，留空以保留当前值。'
+        secretKeyConfiguredHint: '密钥已配置，留空以保留当前值。',
+        loginExemptThreshold: '登录累计充值豁免阈值',
+        loginExemptThresholdHint: '累计充值超过该金额的账号登录时免 Turnstile 验证（部分用户网络无法加载 Cloudflare 验证组件时不被卡在登录页）；0 表示关闭豁免，所有人照常验证。'
       },
       captcha: {
         title: '人机验证',
@@ -1425,6 +1427,29 @@ export default {
         saved: 'OpenAI 响应头超时设置保存成功',
         saveFailed: '保存 OpenAI 响应头超时设置失败',
         loadFailed: '无法加载已保存的超时设置，请重新加载后编辑。'
+      },
+      openaiWebSocketIngress: {
+        title: 'OpenAI WebSocket 入站路由',
+        description: '控制 Responses WebSocket 入站握手，并在可用性变化时自适应桥接到 HTTP。',
+        modes: {
+          auto: {
+            title: '自适应无损路由（推荐）',
+            description: '按分组账号能力决定是否放行握手。无可用 WebSocket 账号时在握手前引导客户端使用 HTTP，混合号池或上游拒绝时自动桥接并记录冷却。'
+          },
+          enabled: {
+            title: '始终允许 WebSocket 入站',
+            description: '始终接受 Responses WebSocket 升级握手。混合号池或上游握手被拒时仍自动桥接回 HTTP。'
+          },
+          disabled: {
+            title: '关闭 WebSocket 入站',
+            description: '在 101 握手前统一返回 HTTP 426，引导兼容客户端使用 HTTP POST /v1/responses，不影响已建立连接与普通 HTTP 请求。'
+          }
+        },
+        saved: 'OpenAI WebSocket 入站设置保存成功',
+        loadFailed: '无法加载 OpenAI WebSocket 入站设置，请重试。',
+        saveFailed: '保存 OpenAI WebSocket 入站设置失败。',
+        verifyFailed: '无法校验保存后的 OpenAI WebSocket 入站设置。',
+        mismatch: '服务端回读值与提交值不一致，请检查后端配置。'
       },
       rectifier: {
         title: '请求整流器',
