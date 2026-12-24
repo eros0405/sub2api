@@ -218,7 +218,7 @@ func TestClaudeConnectionTestUsesBetaPolicy(t *testing.T) {
 				model = "claude-sonnet-4-6"
 			}
 			c, rec := newTestContext()
-			err = svc.testClaudeAccountConnection(c, account, model)
+			err = svc.testClaudeAccountConnection(c, account, model, "")
 			if tc.wantError != "" {
 				require.ErrorContains(t, err, tc.wantError)
 				require.Contains(t, rec.Body.String(), tc.wantError)
