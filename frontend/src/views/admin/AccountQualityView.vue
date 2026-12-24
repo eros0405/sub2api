@@ -78,34 +78,34 @@
           <footer class="operations-footer"><span>{{ t('qualityOps.showingLoaded', { shown: filteredOperations.length, loaded: operations.length }) }}</span><button v-if="store.cursor" :disabled="store.moreLoading || store.operationsLoading" @click="moreOperations">{{ store.moreLoading ? t('qualityOps.loading') : t('qualityOps.loadMore') }}<Icon name="arrowDown" size="xs" /></button><span v-else>{{ t('qualityOps.loadedEnd') }}</span></footer>
         </section>
       </div>
-      <section class="workspace-panel strict-patrol-panel" aria-labelledby="strict-patrol-heading">
-        <header class="panel-heading"><div><h3 id="strict-patrol-heading">{{ t('qualityOps.strictPatrol.title') }}<NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.strictQualityPatrol" :user-id="auth.user?.id" /></h3><p>{{ t('qualityOps.strictPatrol.hint') }}</p></div><button class="btn btn-primary" :disabled="strictPatrolSaving || !strictPatrol" data-testid="strict-patrol-save" @click="saveStrictPatrol">{{ strictPatrolSaving ? t('qualityOps.submitting') : t('qualityOps.strictPatrol.save') }}</button></header>
-        <div v-if="strictPatrolError" class="panel-error" role="alert">{{ strictPatrolError }}<button @click="loadStrictPatrol">{{ t('qualityOps.retry') }}</button></div>
-        <div v-if="strictPatrol" class="strict-patrol-body">
-          <label class="strict-patrol-enabled"><input v-model="strictPatrol.enabled" type="checkbox" data-testid="strict-patrol-enabled" />{{ t('qualityOps.strictPatrol.enabled') }}</label>
-          <fieldset class="strict-patrol-groups">
-            <legend>{{ t('qualityOps.strictPatrol.groups') }}</legend>
-            <p>{{ t('qualityOps.strictPatrol.groupsHint') }}</p>
-            <div class="strict-patrol-group-list">
-              <label v-for="group in groups" :key="group.id"><input v-model="strictPatrol.group_ids" type="checkbox" :value="group.id" />{{ group.name }}<span>#{{ group.id }}</span></label>
-              <p v-if="!groups.length">{{ t('qualityOps.strictPatrol.noGroups') }}</p>
-            </div>
-          </fieldset>
-          <div class="strict-patrol-grid">
-            <label class="block space-y-1"><span>{{ t('qualityOps.strictPatrol.model') }}</span><input v-model.trim="strictPatrol.model_id" class="input" data-testid="strict-patrol-model" /></label>
-            <label class="block space-y-1"><span>{{ t('qualityOps.strictPatrol.effort') }}</span><select v-model="strictPatrol.reasoning_effort" class="input"><option v-for="effort in ['minimal', 'low', 'medium', 'high', 'xhigh']" :key="effort">{{ effort }}</option></select></label>
-            <label class="block space-y-1"><span>{{ t('qualityOps.strictPatrol.parallelCount') }}</span><input v-model.number="strictPatrol.parallel_count" type="number" min="1" max="64" class="input" /></label>
-            <label class="block space-y-1"><span>{{ t('qualityOps.strictPatrol.minCorrect') }}</span><input v-model.number="strictPatrol.min_correct" type="number" min="1" max="1000" class="input" /></label>
-            <label class="block space-y-1"><span>{{ t('qualityOps.strictPatrol.minReasoningTokens') }}</span><input v-model.number="strictPatrol.min_reasoning_tokens" type="number" min="0" class="input" /></label>
-            <label class="block space-y-1"><span>{{ t('qualityOps.strictPatrol.confirmRounds') }}</span><input v-model.number="strictPatrol.confirm_rounds" type="number" min="1" max="10" class="input" data-testid="strict-patrol-confirm-rounds" /></label>
-            <label class="block space-y-1"><span>{{ t('qualityOps.strictPatrol.cron') }}</span><input v-model.trim="strictPatrol.cron_expression" class="input" /></label>
-            <label class="block space-y-1"><span>{{ t('qualityOps.strictPatrol.maxResults') }}</span><input v-model.number="strictPatrol.max_results" type="number" min="1" max="200" class="input" /></label>
-          </div>
-          <p class="strict-patrol-note">{{ t('qualityOps.strictPatrol.confirmRoundsHint') }}</p>
-          <p class="strict-patrol-note">{{ t('qualityOps.strictPatrol.actionNote') }}</p>
-        </div>
-      </section>
     </div>
+    <section class="workspace-panel strict-patrol-panel mt-4 text-gray-900 dark:text-gray-100" aria-labelledby="strict-patrol-heading">
+      <header class="panel-heading"><div><h3 id="strict-patrol-heading">{{ t('qualityOps.strictPatrol.title') }}<NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.strictQualityPatrol" :user-id="auth.user?.id" /></h3><p>{{ t('qualityOps.strictPatrol.hint') }}</p></div><button class="btn btn-primary" :disabled="strictPatrolSaving || !strictPatrol" data-testid="strict-patrol-save" @click="saveStrictPatrol">{{ strictPatrolSaving ? t('qualityOps.submitting') : t('qualityOps.strictPatrol.save') }}</button></header>
+      <div v-if="strictPatrolError" class="panel-error" role="alert">{{ strictPatrolError }}<button @click="loadStrictPatrol">{{ t('qualityOps.retry') }}</button></div>
+      <div v-if="strictPatrol" class="strict-patrol-body">
+        <label class="strict-patrol-enabled"><input v-model="strictPatrol.enabled" type="checkbox" data-testid="strict-patrol-enabled" />{{ t('qualityOps.strictPatrol.enabled') }}</label>
+        <fieldset class="strict-patrol-groups">
+          <legend>{{ t('qualityOps.strictPatrol.groups') }}</legend>
+          <p>{{ t('qualityOps.strictPatrol.groupsHint') }}</p>
+          <div class="strict-patrol-group-list">
+            <label v-for="group in groups" :key="group.id"><input v-model="strictPatrol.group_ids" type="checkbox" :value="group.id" />{{ group.name }}<span>#{{ group.id }}</span></label>
+            <p v-if="!groups.length">{{ t('qualityOps.strictPatrol.noGroups') }}</p>
+          </div>
+        </fieldset>
+        <div class="strict-patrol-grid">
+          <label class="block space-y-1"><span>{{ t('qualityOps.strictPatrol.model') }}</span><input v-model.trim="strictPatrol.model_id" class="input" data-testid="strict-patrol-model" /></label>
+          <label class="block space-y-1"><span>{{ t('qualityOps.strictPatrol.effort') }}</span><select v-model="strictPatrol.reasoning_effort" class="input"><option v-for="effort in ['minimal', 'low', 'medium', 'high', 'xhigh']" :key="effort">{{ effort }}</option></select></label>
+          <label class="block space-y-1"><span>{{ t('qualityOps.strictPatrol.parallelCount') }}</span><input v-model.number="strictPatrol.parallel_count" type="number" min="1" max="64" class="input" /></label>
+          <label class="block space-y-1"><span>{{ t('qualityOps.strictPatrol.minCorrect') }}</span><input v-model.number="strictPatrol.min_correct" type="number" min="1" max="1000" class="input" /></label>
+          <label class="block space-y-1"><span>{{ t('qualityOps.strictPatrol.minReasoningTokens') }}</span><input v-model.number="strictPatrol.min_reasoning_tokens" type="number" min="0" class="input" /></label>
+          <label class="block space-y-1"><span>{{ t('qualityOps.strictPatrol.confirmRounds') }}</span><input v-model.number="strictPatrol.confirm_rounds" type="number" min="1" max="10" class="input" data-testid="strict-patrol-confirm-rounds" /></label>
+          <label class="block space-y-1"><span>{{ t('qualityOps.strictPatrol.cron') }}</span><input v-model.trim="strictPatrol.cron_expression" class="input" /></label>
+          <label class="block space-y-1"><span>{{ t('qualityOps.strictPatrol.maxResults') }}</span><input v-model.number="strictPatrol.max_results" type="number" min="1" max="200" class="input" /></label>
+        </div>
+        <p class="strict-patrol-note">{{ t('qualityOps.strictPatrol.confirmRoundsHint') }}</p>
+        <p class="strict-patrol-note">{{ t('qualityOps.strictPatrol.actionNote') }}</p>
+      </div>
+    </section>
 
     <!-- Existing rule editor moves into a focused drawer instead of shifting both lists. -->
     <BaseDialog :show="showForm" :title="savingPreset ? t(editingPreset ? 'qualityOps.editPreset' : 'qualityOps.savePreset') : copying ? t('qualityOps.copy') : bulkEditing ? t('qualityOps.bulkEditTitle', { count: bulkRuleIds.length }) : editingTemplate ? t('qualityOps.editTemplate') : editing ? t('qualityOps.edit') : t('qualityOps.create')" placement="right" width="wide" :close-on-escape="!busy && !deleteTargets.length && !templateDeleteTarget && !discardPrompt" @close="closeForm">
@@ -1366,7 +1366,7 @@ onBeforeUnmount(() => { alive = false; accountSelectionRequest++; detailRequest+
 .bulk-fields label { @apply flex cursor-pointer items-center gap-2; }
 .all-accounts span:last-child { @apply ml-auto text-xs tabular-nums; }
 .all-accounts.selected { @apply bg-primary-50 font-medium text-primary-700 dark:bg-primary-950/40 dark:text-primary-300; }
-.rules-scroll { @apply min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-4; scrollbar-gutter: stable; }
+.rules-scroll { @apply min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-4; scrollbar-gutter: stable; }
 .rule-card { @apply rounded-xl border border-gray-200 p-3.5 transition-colors dark:border-dark-700; }
 .rule-card.selected { @apply border-primary-300 bg-primary-50/30 ring-1 ring-primary-100 dark:border-primary-700 dark:bg-primary-950/20 dark:ring-primary-900; }
 .rule-card.checked { @apply border-primary-400 bg-primary-50/60 dark:border-primary-600 dark:bg-primary-950/40; }
@@ -1403,7 +1403,7 @@ onBeforeUnmount(() => { alive = false; accountSelectionRequest++; detailRequest+
 .scope-label { overflow-wrap: anywhere; @apply flex min-w-0 items-center gap-2 text-xs font-medium text-gray-600 dark:text-gray-300; max-width: 65%; }
 .scope-dot { @apply h-1.5 w-1.5 shrink-0 rounded-full bg-primary-500; }
 .operations-toolbar select { @apply max-w-full rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-600 dark:border-dark-600 dark:bg-dark-900 dark:text-gray-300; }
-.operations-scroll { @apply min-h-0 flex-1 overflow-auto overscroll-contain; scrollbar-gutter: stable; }
+.operations-scroll { @apply min-h-0 flex-1 overflow-auto; scrollbar-gutter: stable; }
 .operations-table { @apply w-full text-left text-xs; min-width: 620px; }
 .operations-table thead { @apply sticky top-0 z-10 bg-white text-gray-400 dark:bg-dark-900; box-shadow: 0 1px 0 rgb(148 163 184 / .15); }
 .operations-table th { @apply whitespace-nowrap px-4 py-3 font-medium; }
