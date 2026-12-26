@@ -23,6 +23,7 @@ describe('NewFeatureBadge', () => {
 
 
   it.each([
+    ['Settings field search', NEW_FEATURE_NOTICES.settingsFieldSearch],
     ['Anthropic Beta allowlists', NEW_FEATURE_NOTICES.betaPolicyAllowlists],
     ['Pelican self tests', NEW_FEATURE_NOTICES.pelicanSelfTests],
     ['Channel funds ledger', NEW_FEATURE_NOTICES.fundsLedger],
@@ -31,8 +32,10 @@ describe('NewFeatureBadge', () => {
     ['Global model price catalog', NEW_FEATURE_NOTICES.globalPriceCatalog],
     ['Public transit export', NEW_FEATURE_NOTICES.publicTransit],
     ['Codex video reads', NEW_FEATURE_NOTICES.codexVideoReadBridge],
+    ['Codex auto audio', NEW_FEATURE_NOTICES.codexVideoAutoAudio],
     ['Codex video audio', NEW_FEATURE_NOTICES.codexVideoReadAudio],
     ['company teams and white label subsites', NEW_FEATURE_NOTICES.companyCollaboration],
+    ['subsite owner console', NEW_FEATURE_NOTICES.subsiteConsole],
     ["Ollama Cloud", NEW_FEATURE_NOTICES.ollamaCloudPlatform],
     ["Composite account pool", NEW_FEATURE_NOTICES.compositeAccountPool],
     ["Codex compression", NEW_FEATURE_NOTICES.codexRequestCompression],
@@ -50,6 +53,7 @@ describe('NewFeatureBadge', () => {
     ['channelResponseModel', NEW_FEATURE_NOTICES.channelResponseModel],
     ['accountUpstreamErrors', NEW_FEATURE_NOTICES.accountUpstreamErrors],
     ['proxyExitObservation', NEW_FEATURE_NOTICES.proxyExitObservation],
+    ['nativeIpv6', NEW_FEATURE_NOTICES.nativeIpv6],
     ['usageUsernameColumn', NEW_FEATURE_NOTICES.usageUsernameColumn],
     ['managementMCP', NEW_FEATURE_NOTICES.managementMCP],
     ['OAuth applications', NEW_FEATURE_NOTICES.oauthApplications],

@@ -1302,6 +1302,37 @@ describe("admin SettingsView payment visible method controls", () => {
     }
   });
 
+  it('focuses the requested field after loading and when only the field changes', async () => {
+    settingsRoute.query = { tab: 'email', field: 'smtp.port' }
+    settingsRoute.hash = '#settings-section-smtp'
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, email_verify_enabled: true, email_provider: 'smtp' })
+    const wrapper = mountView()
+    document.body.appendChild(wrapper.element)
+    await flushPromises()
+    expect(document.activeElement).toBe(wrapper.get('[data-settings-field="smtp.port"]').element)
+    settingsRoute.query.field = 'smtp.fromEmail'
+    await flushPromises()
+    expect(document.activeElement).toBe(wrapper.get('[data-settings-field="smtp.fromEmail"]').element)
+    await wrapper.get('#settings-tab-general').trigger('click')
+    await flushPromises()
+    expect(settingsRoute.query.field).toBeUndefined()
+    expect(updateSettings).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('leaves hidden settings disabled and focuses their section', async () => {
+    settingsRoute.query = { tab: 'features', field: 'features.affiliate.rebateRate' }
+    settingsRoute.hash = '#settings-section-features-affiliate'
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, affiliate_enabled: false })
+    const wrapper = mountView()
+    document.body.appendChild(wrapper.element)
+    await flushPromises()
+    expect(wrapper.find('[data-settings-field="features.affiliate.rebateRate"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.get(settingsRoute.hash).element)
+    expect(updateSettings).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it("opens the risk settings from a deep link after loading without changing switches", async () => {
     settingsRoute.query = { tab: 'features' };
     settingsRoute.hash = '#settings-section-features-risk-control';
@@ -1674,6 +1705,72 @@ describe("admin SettingsView payment visible method controls", () => {
     await flushPromises();
     expect(loaded.get<HTMLInputElement>('#api-key-multi-group-enabled').element.checked).toBe(false);
     loaded.unmount();
+  });
+
+  it.each([undefined, true, false])("Issue1445 loads, saves and reloads group failover %s", async enabled => {
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, api_key_multi_group_enabled: true, ...(enabled === undefined ? {} : { api_key_group_failover_enabled: enabled }) });
+    const wrapper = mountView();
+    await flushPromises();
+    const input = wrapper.get<HTMLInputElement>('#group-failover');
+    expect(input.element.checked).toBe(enabled === true);
+    const next = enabled !== true;
+    await input.setValue(next);
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(updateSettings.mock.calls[0]?.[0]).toMatchObject({ api_key_group_failover_enabled: next });
+    wrapper.unmount();
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, api_key_multi_group_enabled: true, api_key_group_failover_enabled: next });
+    const loaded = mountView();
+    await flushPromises();
+    expect(loaded.get<HTMLInputElement>('#group-failover').element.checked).toBe(next);
+    loaded.unmount();
+  });
+
+  it("Issue1445 retains saved failover preference when multi-group is disabled", async () => {
+    getSettings.mockResolvedValueOnce({ ...baseSettingsResponse, api_key_multi_group_enabled: false, api_key_group_failover_enabled: true });
+    const wrapper = mountView();
+    await flushPromises();
+    const input = wrapper.get<HTMLInputElement>('#group-failover');
+    expect(input.element.checked).toBe(true);
+    expect(input.element.disabled).toBe(true);
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(updateSettings.mock.calls[0]?.[0]).toMatchObject({ api_key_multi_group_enabled: false, api_key_group_failover_enabled: true });
+    wrapper.unmount();
+  });
+
+  it.each([0, 1])("Issue1445 dismisses both failover entries persistently without reviving A or hiding C (%s)", async index => {
+    const previous = NEW_FEATURE_NOTICES.apiKeyMultiGroupPolicy;
+    const notice = NEW_FEATURE_NOTICES.groupFailover;
+    const unrelated = NEW_FEATURE_NOTICES.groupQualityRouting;
+    localStorage.setItem('sub2api:new-feature-notices:v1:41', JSON.stringify([previous]));
+    const wrapper = mountView();
+    await flushPromises();
+    await wrapper.get('#settings-tab-features').trigger('click');
+    const badges = (view: typeof wrapper, id: string) => view.findAllComponents(NewFeatureBadge)
+      .filter(b => b.props('noticeId') === id)
+      .flatMap(b => b.findAll('[data-testid="new-feature-badge"]'));
+    expect(badges(wrapper, previous)).toHaveLength(0);
+    expect(badges(wrapper, notice)).toHaveLength(2);
+    expect(badges(wrapper, unrelated).length).toBeGreaterThan(0);
+    await badges(wrapper, notice)[index]!.trigger('click');
+    expect(badges(wrapper, notice)).toHaveLength(0);
+    expect(badges(wrapper, previous)).toHaveLength(0);
+    expect(badges(wrapper, unrelated).length).toBeGreaterThan(0);
+    wrapper.unmount();
+    const reloaded = mountView(); // a fresh Pinia store loads this administrator's localStorage
+    await flushPromises();
+    await reloaded.get('#settings-tab-features').trigger('click');
+    expect(badges(reloaded, notice)).toHaveLength(0);
+    expect(badges(reloaded, previous)).toHaveLength(0);
+    expect(badges(reloaded, unrelated).length).toBeGreaterThan(0);
+    const future = mount(NewFeatureBadge, {
+      props: { noticeId: 'fixture-group-routing-next-announcement', userId: 41 },
+      global: { plugins: [createPinia()] },
+    });
+    expect(future.find('[data-testid="new-feature-badge"]').exists()).toBe(true);
+    future.unmount();
+    reloaded.unmount();
   });
 
   it.each([0, 1])("Issue1081 dismisses either real settings badge entry %s persistently", async index => {
@@ -2239,14 +2336,21 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(showSuccess).toHaveBeenCalled();
   });
 
-  it("does not render legacy visible payment method controls", async () => {
+  it("shows explicit payment sources without switching to a newly available provider", async () => {
     const wrapper = mountView();
 
     await flushPromises();
     await openPaymentTab(wrapper);
 
-    expect(wrapper.text()).not.toContain("可见方式");
-    expect(wrapper.text()).not.toContain("支付来源");
+    expect(wrapper.text()).toContain("支付来源");
+    const alipaySource = wrapper.get('[data-testid="payment-visible-alipay-source"]');
+    expect((alipaySource.element as HTMLSelectElement).value).toBe('official_alipay');
+    expect(alipaySource.find('option[value="qufu_alipay"]').exists()).toBe(true);
+    const wxpaySource = wrapper.get('[data-testid="payment-visible-wxpay-source"]');
+    expect((wxpaySource.element as HTMLSelectElement).value).toBe('');
+    expect(wxpaySource.find('option[value="qufu_wxpay"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="payment-visible-alipay-enabled"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="payment-visible-wxpay-enabled"]').exists()).toBe(false);
   });
 
   it("preserves concurrent policy edits and rejects cooldowns longer than code validity", async () => {
@@ -2856,7 +2960,7 @@ describe("admin SettingsView payment visible method controls", () => {
     }
   });
 
-  it("does not submit legacy visible payment method settings", async () => {
+  it("preserves normalized payment source settings when saving unrelated settings", async () => {
     const wrapper = mountView();
 
     await flushPromises();
@@ -2866,10 +2970,86 @@ describe("admin SettingsView payment visible method controls", () => {
 
     expect(updateSettings).toHaveBeenCalledTimes(1);
     const payload = updateSettings.mock.calls[0]?.[0];
-    expect(payload).not.toHaveProperty("payment_visible_method_alipay_source");
-    expect(payload).not.toHaveProperty("payment_visible_method_wxpay_source");
-    expect(payload).not.toHaveProperty("payment_visible_method_alipay_enabled");
-    expect(payload).not.toHaveProperty("payment_visible_method_wxpay_enabled");
+    expect(payload).toMatchObject({
+      payment_visible_method_alipay_source: 'official_alipay',
+      payment_visible_method_wxpay_source: '',
+    });
+    expect(payload).not.toHaveProperty('payment_visible_method_alipay_enabled');
+    expect(payload).not.toHaveProperty('payment_visible_method_wxpay_enabled');
+  });
+
+  it("dismisses Wanfubao badges together and leaves the fee waiver notice independent", async () => {
+    const storage = 'sub2api:new-feature-notices:v1:41';
+    const old = NEW_FEATURE_NOTICES.resendEmailProvider;
+    localStorage.setItem(storage, JSON.stringify([old]));
+    const wrapper = mountView();
+    await flushPromises();
+    await openPaymentTab(wrapper);
+    const badges = (id: string) => wrapper.findAllComponents(NewFeatureBadge)
+      .filter(badge => badge.props('noticeId') === id)
+      .flatMap(badge => badge.findAll('[data-testid="new-feature-badge"]'));
+    expect(badges(NEW_FEATURE_NOTICES.wanfubaoPayment).length).toBeGreaterThanOrEqual(2);
+    await badges(NEW_FEATURE_NOTICES.wanfubaoPayment)[0]!.trigger('click');
+    await flushPromises();
+    expect(badges(NEW_FEATURE_NOTICES.wanfubaoPayment)).toHaveLength(0);
+    expect(badges(NEW_FEATURE_NOTICES.rechargeFeeWaiver).length).toBeGreaterThanOrEqual(2);
+    expect(JSON.parse(localStorage.getItem(storage) ?? '[]')).toEqual(expect.arrayContaining([old, NEW_FEATURE_NOTICES.wanfubaoPayment]));
+    wrapper.unmount();
+    localStorage.removeItem(storage);
+  });
+
+  it("keeps the two recharge thresholds independent of the default fee and payment source", async () => {
+    getSettings.mockResolvedValueOnce({
+      ...baseSettingsResponse, payment_recharge_fee_rate: 2,
+      payment_recharge_fee_waiver_min: 1000, payment_usdt_recharge_fee_waiver_min: 200,
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await openPaymentTab(wrapper);
+    expect((wrapper.get('[data-testid="ordinary-waiver-min"]').element as HTMLInputElement).value).toBe('1000');
+    await wrapper.get('[data-testid="usdt-waiver-min"]').setValue('0');
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({
+      payment_recharge_fee_rate: 2,
+      payment_recharge_fee_waiver_min: 1000,
+      payment_usdt_recharge_fee_waiver_min: 0,
+    }));
+  });
+
+  it("saves Qufu only after an explicit source selection and retains the other method's source", async () => {
+    getSettings.mockResolvedValueOnce({
+      ...baseSettingsResponse,
+      payment_visible_method_alipay_source: 'official_alipay',
+      payment_visible_method_wxpay_source: 'easypay_wxpay',
+    });
+    const wrapper = mountView();
+    await flushPromises();
+    await openPaymentTab(wrapper);
+    await wrapper.get('[data-testid="payment-visible-alipay-source"]').setValue('qufu_alipay');
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(updateSettings).toHaveBeenLastCalledWith(expect.objectContaining({
+      payment_visible_method_alipay_source: 'qufu_alipay',
+      payment_visible_method_wxpay_source: 'easypay_wxpay',
+    }));
+  });
+
+  it("allows enabling Qufu alongside an official provider without changing the chosen source", async () => {
+    const official = {
+      id: 71, provider_key: 'alipay', name: 'Official', config: {}, supported_types: ['alipay'],
+      enabled: true, payment_mode: '', refund_enabled: false, allow_user_refund: false, limits: '', sort_order: 0,
+    };
+    const qufu = { ...official, id: 72, provider_key: 'qufu', name: 'Qufu', supported_types: ['alipay', 'wxpay'], enabled: false };
+    getProviders.mockResolvedValue({ data: [official, qufu] });
+    const wrapper = mountView();
+    await flushPromises();
+    await openPaymentTab(wrapper);
+    wrapper.findComponent(PaymentProviderList).vm.$emit('toggleField', qufu, 'enabled');
+    await flushPromises();
+    expect(updateProvider).toHaveBeenCalledWith(72, { enabled: true });
+    expect((wrapper.get('[data-testid="payment-visible-alipay-source"]').element as HTMLSelectElement).value).toBe('official_alipay');
+    expect(showError).not.toHaveBeenCalled();
   });
 
   it("submits the admin recharge affiliate rebate setting", async () => {

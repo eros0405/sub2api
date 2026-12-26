@@ -399,6 +399,8 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		PaymentBalanceRechargeMultiplier:                       paymentCfg.BalanceRechargeMultiplier,
 		PaymentSubscriptionUSDToCNYRate:                        paymentCfg.SubscriptionUSDToCNYRate,
 		PaymentRechargeFeeRate:                                 paymentCfg.RechargeFeeRate,
+		PaymentRechargeFeeWaiverMin:                            paymentCfg.RechargeFeeWaiverMin,
+		PaymentUSDTRechargeFeeWaiverMin:                        paymentCfg.USDTRechargeFeeWaiverMin,
 		PaymentRechargeBonusTiers:                              rechargeBonusTiersToDTO(paymentCfg.RechargeBonusTiers),
 		PaymentRechargeBonusMode:                               rechargeBonusModeToDTO(paymentCfg.RechargeBonusMode),
 		PaymentRechargeBonusNotice:                             paymentCfg.RechargeBonusNotice,
@@ -440,6 +442,7 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		SubscriptionEnabled:              settings.SubscriptionEnabled,
 		APIKeyMultiGroupEnabled:          settings.APIKeyMultiGroupEnabled,
 		APIKeyGroupQualityRoutingEnabled: settings.APIKeyGroupQualityRoutingEnabled,
+		APIKeyGroupFailoverEnabled:       settings.APIKeyGroupFailoverEnabled,
 		PublicTransitEnabled:             settings.PublicTransitEnabled,
 		PublicTransitPageEnabled:         settings.PublicTransitPageEnabled,
 

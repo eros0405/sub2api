@@ -4,6 +4,9 @@
  * browser; use a new ID to announce the feature again in a later release.
  */
 export const NEW_FEATURE_NOTICES = {
+  settingsFieldSearch: 'settings-field-search-v1',
+  wanfubaoPayment: 'wanfubao-payment-v1',
+  rechargeFeeWaiver: 'recharge-fee-waiver-v1',
   emailCodeProtection: 'email-code-abuse-protection-v1',
   turnstileLoginRechargeExemption: 'turnstile-login-recharge-exemption-v1',
   betaPolicyAllowlists: 'anthropic-beta-policy-allowlists-v1',
@@ -18,8 +21,10 @@ export const NEW_FEATURE_NOTICES = {
   rollingRestart: 'rolling-restart-v1',
   codexVideoReadBridge: 'codex-video-read-bridge-v1',
   codexVideoReadAudio: 'codex-video-read-audio-v1',
+  codexVideoAutoAudio: 'codex-video-auto-audio-v1',
   usageDiscountPreview: 'usage-discount-preview-20261214',
  companyCollaboration: 'company-teams-subsites-20261211',
+  subsiteConsole: 'subsite-console-v2-20261225',
   substationCenter: 'substation-center-opening-20261222',
   supportTicketUserBan: 'support-ticket-user-ban-20261222',
   supportTicketAIReview: 'support-ticket-ai-review-20261222',
@@ -54,6 +59,7 @@ export const NEW_FEATURE_NOTICES = {
   customerBilling: 'customer-billing-20261206',
   agentReseller: 'agent-group-reseller-20261209',
   groupQualityRouting: 'api-key-group-quality-routing-v1',
+  groupFailover: 'api-key-group-failover-v1',
   opsErrorReportDetails: 'ops-error-report-details-20261204',
   moderationExcludedAccounts: 'moderation-excluded-accounts-20261202',
   codexHiddenAutoModes: 'codex-hidden-auto-modes-20261202',
@@ -61,6 +67,8 @@ export const NEW_FEATURE_NOTICES = {
   cryptoRateBinance: 'crypto-rate-binance-c2c-20261202',
   cryptoRateLock: 'crypto-rate-manual-lock-20261202',
   cryptoRateAdjustment: 'crypto-rate-fixed-adjustment-20261202',
+  cryptoRateC2CDual: 'crypto-rate-c2c-dual-20261224',
+  prioritySchedulingDashboard: 'priority-scheduling-dashboard-20261225',
   errorRequestInsights: 'error-request-insights-20261202',
   aiOpsFoundation: 'ai-ops-foundation-emergency-20261202',
   oauthDailyProxyUsage: 'oauth-daily-proxy-usage-initial-announcement',
@@ -71,6 +79,7 @@ export const NEW_FEATURE_NOTICES = {
   channelResponseModel: 'channel-response-model-20261129',
   accountUpstreamErrors: 'account-upstream-errors-20261129',
   proxyExitObservation: 'proxy-exit-observation-20261129',
+  nativeIpv6: 'native-ipv6-egress-v1',
   usageUsernameColumn: 'usage-username-column-20261129',
   managementMCP: 'management-mcp-20261129',
   oauthApplications: 'oauth-applications-20261215',
@@ -207,4 +216,5 @@ export const NEW_FEATURE_NOTICES = {
   globalPriceCatalog: 'global-model-price-catalog-v1',
   catalogProfiles: 'catalog-model-profiles-tariffs-v1',
   catfkRecharge: 'native-catfk-recharge-v1',
+  affiliateRefundReversal: 'affiliate-refund-reversal-v1',
 } as const

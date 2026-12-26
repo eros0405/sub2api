@@ -354,6 +354,8 @@ type UpdateSettingsRequest struct {
 	PaymentBalanceRechargeMultiplier *float64 `json:"payment_balance_recharge_multiplier"`
 	PaymentSubscriptionUSDToCNYRate  *float64 `json:"payment_subscription_usd_to_cny_rate"`
 	PaymentRechargeFeeRate           *float64 `json:"payment_recharge_fee_rate"`
+	PaymentRechargeFeeWaiverMin      *float64 `json:"payment_recharge_fee_waiver_min"`
+	PaymentUSDTRechargeFeeWaiverMin  *float64 `json:"payment_usdt_recharge_fee_waiver_min"`
 	// nil 表示不更新；空数组表示清空阶梯
 	PaymentRechargeBonusTiers  *[]dto.RechargeBonusTier `json:"payment_recharge_bonus_tiers"`
 	PaymentRechargeBonusMode   *string                  `json:"payment_recharge_bonus_mode"`
@@ -406,6 +408,7 @@ type UpdateSettingsRequest struct {
 	SubscriptionEnabled              *bool `json:"subscription_enabled"`
 	APIKeyMultiGroupEnabled          *bool `json:"api_key_multi_group_enabled"`
 	APIKeyGroupQualityRoutingEnabled *bool `json:"api_key_group_quality_routing_enabled"`
+	APIKeyGroupFailoverEnabled       *bool `json:"api_key_group_failover_enabled"`
 
 	// Model Plaza feature switches + description
 	ModelPlazaEnabled            *bool                               `json:"model_plaza_enabled"`
@@ -2603,6 +2606,12 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			}
 			return previousSettings.PelicanShowcase
 		}(),
+		APIKeyGroupFailoverEnabled: func() bool {
+			if req.APIKeyGroupFailoverEnabled != nil {
+				return *req.APIKeyGroupFailoverEnabled
+			}
+			return previousSettings.APIKeyGroupFailoverEnabled
+		}(),
 		APIKeyGroupQualityRoutingEnabled: func() bool {
 			if req.APIKeyGroupQualityRoutingEnabled != nil {
 				return *req.APIKeyGroupQualityRoutingEnabled
@@ -2819,6 +2828,8 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			BalanceRechargeMultiplier:     req.PaymentBalanceRechargeMultiplier,
 			SubscriptionUSDToCNYRate:      req.PaymentSubscriptionUSDToCNYRate,
 			RechargeFeeRate:               req.PaymentRechargeFeeRate,
+			RechargeFeeWaiverMin:          req.PaymentRechargeFeeWaiverMin,
+			USDTRechargeFeeWaiverMin:      req.PaymentUSDTRechargeFeeWaiverMin,
 			RechargeBonusTiers:            rechargeBonusTiersFromDTO(req.PaymentRechargeBonusTiers),
 			RechargeBonusMode:             req.PaymentRechargeBonusMode,
 			RechargeBonusNotice:           req.PaymentRechargeBonusNotice,
@@ -3133,6 +3144,8 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		PaymentBalanceRechargeMultiplier:                       updatedPaymentCfg.BalanceRechargeMultiplier,
 		PaymentSubscriptionUSDToCNYRate:                        updatedPaymentCfg.SubscriptionUSDToCNYRate,
 		PaymentRechargeFeeRate:                                 updatedPaymentCfg.RechargeFeeRate,
+		PaymentRechargeFeeWaiverMin:                            updatedPaymentCfg.RechargeFeeWaiverMin,
+		PaymentUSDTRechargeFeeWaiverMin:                        updatedPaymentCfg.USDTRechargeFeeWaiverMin,
 		PaymentRechargeBonusTiers:                              rechargeBonusTiersToDTO(updatedPaymentCfg.RechargeBonusTiers),
 		PaymentRechargeBonusMode:                               rechargeBonusModeToDTO(updatedPaymentCfg.RechargeBonusMode),
 		PaymentRechargeBonusNotice:                             updatedPaymentCfg.RechargeBonusNotice,
@@ -3171,6 +3184,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		SubscriptionEnabled:              updatedSettings.SubscriptionEnabled,
 		APIKeyMultiGroupEnabled:          updatedSettings.APIKeyMultiGroupEnabled,
 		APIKeyGroupQualityRoutingEnabled: updatedSettings.APIKeyGroupQualityRoutingEnabled,
+		APIKeyGroupFailoverEnabled:       updatedSettings.APIKeyGroupFailoverEnabled,
 		PublicTransitEnabled:             updatedSettings.PublicTransitEnabled,
 		PublicTransitPageEnabled:         updatedSettings.PublicTransitPageEnabled,
 
@@ -3258,6 +3272,8 @@ func hasPaymentFields(req UpdateSettingsRequest) bool {
 		req.PaymentEnabledTypes != nil || req.PaymentBalanceDisabled != nil ||
 		req.PaymentBalanceRechargeMultiplier != nil || req.PaymentSubscriptionUSDToCNYRate != nil ||
 		req.PaymentRechargeFeeRate != nil ||
+		req.PaymentRechargeFeeWaiverMin != nil ||
+		req.PaymentUSDTRechargeFeeWaiverMin != nil ||
 		req.PaymentRechargeBonusTiers != nil || req.PaymentRechargeBonusMode != nil || req.PaymentRechargeBonusNotice != nil ||
 		req.PaymentLoadBalanceStrat != nil || req.PaymentProductNamePrefix != nil ||
 		req.PaymentProductNameSuffix != nil || req.PaymentHelpImageURL != nil ||
