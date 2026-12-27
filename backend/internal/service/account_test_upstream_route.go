@@ -69,7 +69,7 @@ func (s *AccountTestService) testRoutedAccountConnection(c *gin.Context, view *A
 		return s.testGeminiAccountConnection(c, view, model, prompt)
 	case APIProtocolAnthropic:
 		if view.Platform == PlatformAnthropic {
-			return s.testClaudeAccountConnection(c, view, model)
+			return s.testClaudeAccountConnection(c, view, model, prompt)
 		}
 		return s.testCNProviderAnthropicConnection(c, view, model)
 	case APIProtocolChatCompletions:
