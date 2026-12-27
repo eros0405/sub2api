@@ -297,7 +297,6 @@ const mountView = async (realTable = false, realDatePicker = false) => {
         UseKeyModal: true,
         BulkEditKeysModal: true,
         ApiKeyModelPolicyDialog: true,
-        EndpointPopover: true,
         GroupBadge: realTable ? false : {
           name: 'GroupBadge',
           props: ['name', 'rateMultiplier', 'userRateMultiplier'],
@@ -390,6 +389,27 @@ describe('user KeysView column settings', () => {
     isCurrentStep.mockReturnValue(false)
   })
 
+  it('shows and copies the current origin for a branded subsite with no configured API base', async () => {
+    getPublicSettings.mockResolvedValue({ subsite_id: 7, api_base_url: '', custom_endpoints: [] })
+    const wrapper = await mountView()
+    const address = wrapper.get('code[role="button"]')
+    expect(address.text()).toBe(window.location.origin)
+    await address.trigger('click')
+    expect(copyToClipboard).toHaveBeenCalledWith(window.location.origin, 'keys.endpoints.copied')
+  })
+
+  it('keeps main-site endpoint visibility and custom addresses unchanged', async () => {
+    expect((await mountView()).find('code[role="button"]').exists()).toBe(false)
+    getPublicSettings.mockResolvedValue({
+      api_base_url: 'https://api.example.test/gateway',
+      custom_endpoints: [{ name: 'Backup', endpoint: 'https://backup.example.test' }]
+    })
+    const wrapper = await mountView()
+    expect(wrapper.findAll('code[role="button"]').map(item => item.text())).toEqual([
+      'https://api.example.test/gateway', 'https://backup.example.test'
+    ])
+  })
+
   it('returns from the existing create form to the hub with only the created ID', async () => {
     connectNavigation.query = { create: '1', returnTo: 'connect' }
     const wrapper = await mountView()
@@ -433,6 +453,25 @@ describe('user KeysView column settings', () => {
     expect(url.searchParams.get('responses')).toBe('https://gateway.example/relay/v1')
     expect(showInfo).toHaveBeenCalledWith('keys.magpieImport.openHelp', 6500)
     expect(showError).not.toHaveBeenCalled()
+  })
+
+  it('waits for group metadata before importing a mixed key into Magpie', async () => {
+    const pending = deferred<Group[]>()
+    getAvailableGroups.mockReturnValue(pending.promise)
+    const group = { id: 9, platform: 'openai' } as Group
+    setKeys({ ...createApiKey(), group_id: 9, group_ids: [9, 10], group })
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const wrapper = await mountView()
+    const button = wrapper.get('[data-testid="magpie-import-button"]')
+    expect(button.attributes('disabled')).toBeDefined()
+    pending.resolve([group, { id: 10, platform: 'antigravity' } as Group])
+    await flushPromises()
+    expect(button.attributes('disabled')).toBeUndefined()
+    await button.trigger('click')
+    const query = new URL(String(open.mock.calls[0][0])).searchParams
+    expect(query.get('chat')).toBe(window.location.origin + '/v1')
+    expect(query.get('gemini')).toBe(window.location.origin + '/v1beta')
+    expect(query.has('catalog')).toBe(false)
   })
 
   it('waits for API address settings before allowing the handoff', async () => {

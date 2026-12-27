@@ -3448,6 +3448,13 @@
         </p>
       </div>
 
+      <UpstreamRoutesEditor
+        v-if="upstreamRoutesSupported"
+        v-model="upstreamRoutes"
+        class="border-t border-gray-200 pt-4 dark:border-dark-600"
+        :user-id="authStore.user?.id"
+      />
+
       <UpstreamRequestIdHeaderField
         v-model="upstreamRequestIdHeader"
         :platform="form.platform"
@@ -4710,11 +4717,15 @@ import UpstreamPoolNotice from './UpstreamPoolNotice.vue'
 import OpenAIProxySettings from '@/components/account/OpenAIProxySettings.vue'
 import { NEW_FEATURE_NOTICES } from '@/constants/newFeatureNotices'
 import UpstreamRequestIdHeaderField from '@/components/account/UpstreamRequestIdHeaderField.vue'
+import UpstreamRoutesEditor from '@/components/account/UpstreamRoutesEditor.vue'
+import { UPSTREAM_ROUTES_EXTRA_KEY, buildUpstreamRoutes, findUpstreamRouteProblem, supportsUpstreamRoutes, type UpstreamRouteRow } from '@/utils/upstreamRoutes'
 import UpstreamGroupSyncButton from '@/components/account/UpstreamGroupSyncButton.vue'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
 import Icon from '@/components/icons/Icon.vue'
 import ProxySelector from '@/components/common/ProxySelector.vue'
 import { useAccountProxies } from '@/composables/useAccountProxies'
+import { useCustomApiOptions } from '@/composables/useCustomApiOptions'
+import { normalizeCapabilities } from '@/utils/openaiCapabilities'
 import { extractApiErrorMessage } from '@/utils/apiError'
 import ProxyAdBanner from '@/components/common/ProxyAdBanner.vue'
 import GroupSelector from '@/components/common/GroupSelector.vue'
@@ -4819,12 +4830,23 @@ const oauthStepTitle = computed(() => {
 // 上游ID：直接上游声明请求标识的响应头名，留空不记录。
 const costMultiplier = ref(DEFAULT_ACCOUNT_COST_MULTIPLIER)
 const upstreamRequestIdHeader = ref('')
+const upstreamRoutes = ref<UpstreamRouteRow[]>([])
+const upstreamRoutesSupported = computed(() => supportsUpstreamRoutes(form.platform, form.type))
 const withAccountExtraSettings = (extra?: Record<string, unknown>): Record<string, unknown> => {
   if (!isValidAccountCostMultiplier(costMultiplier.value)) {
     throw new Error(t('admin.accounts.costMultiplierInvalid'))
   }
   const name = upstreamRequestIdHeader.value.trim()
-  return { ...(extra || {}), cost_multiplier: costMultiplier.value, ...(name ? { upstream_request_id_header: name } : {}) }
+  const routes = upstreamRoutesSupported.value ? upstreamRoutes.value : []
+  if (findUpstreamRouteProblem(routes)) {
+    throw new Error(t('admin.accounts.upstreamRoutes.fixProblems'))
+  }
+  return {
+    ...(extra || {}),
+    cost_multiplier: costMultiplier.value,
+    ...(name ? { upstream_request_id_header: name } : {}),
+    ...(routes.length ? { [UPSTREAM_ROUTES_EXTRA_KEY]: buildUpstreamRoutes(routes) } : {})
+  }
 }
 
 const baseUrlHint = computed(() => {
@@ -5586,21 +5608,17 @@ const openAITextEndpointCapabilityLabel = computed(() => {
   }
   return t('admin.accounts.openai.capabilityTextAuto')
 })
+const customApis = useCustomApiOptions(computed(() => props.show && form.platform === 'openai' && accountCategory.value === 'apikey'))
 const openAIEndpointCapabilityOptions = computed<{ value: OpenAIEndpointCapability; label: string }[]>(() => [
   { value: 'chat_completions', label: openAITextEndpointCapabilityLabel.value },
   { value: 'embeddings', label: t('admin.accounts.openai.capabilityEmbeddings') },
   { value: 'seedance', label: 'Seedance (Ark)' },
-  { value: 'videos', label: 'OpenAI Videos' }
+  { value: 'videos', label: 'OpenAI Videos' },
+  ...customApis.withChosen(openAIEndpointCapabilities.value)
 ])
 const openAITextGenerationCapabilityEnabled = computed(() =>
   openAIEndpointCapabilities.value.includes('chat_completions')
 )
-
-const normalizeOpenAIEndpointCapabilities = (values: OpenAIEndpointCapability[]) => {
-  const allowed: OpenAIEndpointCapability[] = ['chat_completions', 'embeddings', 'seedance', 'videos']
-  const selected = allowed.filter((value) => values.includes(value))
-  return selected.length > 0 ? selected : ['chat_completions', 'embeddings'] as OpenAIEndpointCapability[]
-}
 
 const toggleOpenAIEndpointCapability = (capability: OpenAIEndpointCapability, event?: Event) => {
   if (openAIEndpointCapabilities.value.includes(capability)) {
@@ -5617,14 +5635,14 @@ const toggleOpenAIEndpointCapability = (capability: OpenAIEndpointCapability, ev
     }
     return
   }
-  openAIEndpointCapabilities.value = normalizeOpenAIEndpointCapabilities([
+  openAIEndpointCapabilities.value = normalizeCapabilities([
     ...openAIEndpointCapabilities.value,
     capability
   ])
 }
 
 const applyOpenAIEndpointCapabilities = (credentials: Record<string, unknown>) => {
-  const capabilities = normalizeOpenAIEndpointCapabilities(openAIEndpointCapabilities.value)
+  const capabilities = normalizeCapabilities(openAIEndpointCapabilities.value)
   if (capabilities.length === 2 && capabilities.includes('chat_completions') && capabilities.includes('embeddings')) {
     delete credentials.openai_capabilities
     return
@@ -6588,6 +6606,7 @@ const resetForm = () => {
   providerSelection.value = null
   apiKeyValue.value = ''
   upstreamRequestIdHeader.value = ''
+  upstreamRoutes.value = []
   upstreamBillingAutoProbeEnabled.value = true
   upstreamGroupSyncEnabled.value = false
   createSchedulingThresholdOverrideEnabled.value = false

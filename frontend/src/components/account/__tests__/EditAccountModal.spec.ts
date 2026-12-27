@@ -8,6 +8,7 @@ import { getAutoConfig } from '@/api/admin/autoConfig'
 import { defaultExcelBPSDefaults } from '@/utils/excelBPSDefaults'
 // The independently tested guard card has its own read endpoint; this editor
 // suite must not issue real XHRs or reuse unrelated account-list payloads.
+vi.mock('@/api/admin/customUpstream', () => ({ customUpstreamAPI: { apis: async () => ({ revision: '', items: [{ id: 'kling', name: 'Kling video' }] }) } }))
 vi.mock('@/api/admin/costGuard', () => ({
   getCostGuard: vi.fn().mockResolvedValue({
     config: { enabled: false, auto_resume: true, max_rate_multiplier: 0, max_age_seconds: 900, hysteresis_percent: 5 },
@@ -2427,6 +2428,36 @@ describe('EditAccountModal', () => {
     })
   })
 
+  it('writes upstream routes only when they change and removes an emptied list', async () => {
+    const stored = [{ from: ['anthropic'], to: 'chat_completions' }]
+    const account = buildAccount()
+    account.type = 'apikey'
+    account.extra = { openai_compact_mode: 'force_on', upstream_routes: stored }
+    checkMixedChannelRiskMock.mockReset()
+    checkMixedChannelRiskMock.mockResolvedValue({ has_risk: false })
+    const save = async (edit: (wrapper: ReturnType<typeof mountModal>) => Promise<void>) => {
+      updateAccountMock.mockReset()
+      updateAccountMock.mockResolvedValue(account)
+      const wrapper = mountModal(account)
+      await edit(wrapper)
+      await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+      return updateAccountMock.mock.calls[0]?.[1]?.extra
+    }
+
+    expect((await save(async () => {}))?.upstream_routes ?? stored).toEqual(stored)
+    expect(await save(async wrapper => {
+      await wrapper.get('[data-testid="upstream-route-0-to"]').setValue('responses')
+      await wrapper.get('[data-testid="upstream-route-0-models"]').setValue('claude-*, sonnet')
+    })).toMatchObject({ openai_compact_mode: 'force_on', upstream_routes: [{ from: ['anthropic'], models: ['claude-*', 'sonnet'], to: 'responses' }] })
+    const cleared = await save(async wrapper => {
+      await wrapper.get('[data-testid="upstream-route-0"] button[title="admin.accounts.upstreamRoutes.remove"]').trigger('click')
+    })
+    expect(cleared).toBeDefined()
+    expect(cleared).not.toHaveProperty('upstream_routes')
+    await save(async wrapper => { await wrapper.get('[data-testid="upstream-route-0-to"]').setValue('openai_images') })
+    expect(updateAccountMock).not.toHaveBeenCalled()
+  })
+
   it('removes the upstream request id header from extra when cleared', async () => {
     const account = buildAccount()
     account.extra = { upstream_request_id_header: 'X-Request-ID' }
@@ -2997,6 +3028,25 @@ describe('EditAccountModal', () => {
     expect(updateAccountMock.mock.calls[0]?.[1]?.credentials?.openai_capabilities).toEqual([otherCapability, 'videos'])
   })
 
+  it('keeps custom interfaces, also those that were deleted', async () => {
+    const account = buildAccount()
+    account.credentials.openai_capabilities = ['custom:old-one']
+    updateAccountMock.mockReset()
+    checkMixedChannelRiskMock.mockReset()
+    checkMixedChannelRiskMock.mockResolvedValue({ has_risk: false })
+    updateAccountMock.mockResolvedValue(account)
+
+    const wrapper = mountModal(account)
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('[data-testid="openai-endpoint-capability-chat_completions"]').element.checked).toBe(false)
+    expect(wrapper.get<HTMLInputElement>('[data-testid="openai-endpoint-capability-custom:old-one"]').element.checked).toBe(true)
+    const kling = wrapper.get<HTMLInputElement>('[data-testid="openai-endpoint-capability-custom:kling"]')
+    expect(kling.element.closest('label')!.textContent).toContain('Kling video')
+    await kling.setValue(true)
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    expect(updateAccountMock.mock.calls[0]?.[1]?.credentials?.openai_capabilities).toEqual(['custom:old-one', 'custom:kling'])
+  })
+
   it('keeps at least one OpenAI APIKey endpoint capability selected', async () => {
     const account = buildAccount()
     updateAccountMock.mockReset()
@@ -3267,6 +3317,10 @@ describe('EditAccountModal', () => {
     await bridge.setValue('enabled')
     await wrapper.get('form#edit-account-form').trigger('submit.prevent')
     expect(updateAccountMock.mock.calls[0]?.[1]?.extra?.codex_video_read_bridge).toBe(true)
+    updateAccountMock.mockClear()
+    await bridge.setValue('auto')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    expect(updateAccountMock.mock.calls[0]?.[1]?.extra?.codex_video_read_bridge).toBe('auto')
     wrapper.unmount()
 
     // Unset API key defaults to disabled badge.

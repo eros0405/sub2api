@@ -98,9 +98,18 @@
             <option value="">{{ p('all') }}</option>
             <option v-for="key in sourceTypes" :key="key" :value="key">{{ p(key) }}</option></select
           >
+          <div v-if="missingCount || missingOnly" class="flex items-center gap-2 text-sm">
+            <label class="flex items-center gap-2">
+              <input v-model="missingOnly" type="checkbox" data-testid="missing-facts" />{{ p('missingFacts') }}
+              <span class="tabular-nums text-gray-500 dark:text-dark-300">{{ missingCount }}</span>
+            </label>
+            <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.modelPlazaDetails" :user-id="auth.user?.id" />
+          </div>
           <div class="ml-auto flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-dark-300">
             <span>{{ p('profileAndPricing') }}</span>
             <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.catalogProfiles" :user-id="auth.user?.id" />
+            <span class="ml-2">{{ p('rules.feature') }}</span>
+            <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.priceRules" :user-id="auth.user?.id" />
           </div>
         </div>
         <div class="card overflow-x-auto">
@@ -125,6 +134,7 @@
                       <span>{{ row.profile?.provider || row.litellm_provider }}</span>
                       <span v-if="row.profile?.status" class="rounded bg-gray-100 px-1.5 dark:bg-dark-700">{{ p(profileLabels[row.profile.status]) }}</span>
                       <span v-if="row.tariff?.mode === 'token'">{{ p('tokenMode') }}</span>
+                      <span v-else-if="row.tariff?.mode === 'rules'" class="max-w-xs truncate rounded bg-primary-50 px-1.5 text-primary-800 dark:bg-primary-500/10 dark:text-primary-200" :title="ruleNames(row)" data-testid="rules-summary">{{ p('rulesMode') }} · {{ ruleNames(row) }}</span>
                       <span>{{ row.domestic ? 'CNY' : 'USD' }}</span>
                     </div>
                   </div>
@@ -134,7 +144,7 @@
                 </td>
                 <td v-if="row.tariff?.mode === 'per_request'" :colspan="rates.length" class="numeric">
                   <strong class="font-medium">{{ row.domestic ? 'CNY' : 'USD' }} {{ row.tariff.per_request?.toLocaleString(locale, { maximumSignificantDigits: 12 }) }}</strong>
-                  <span class="ml-1 text-xs text-gray-500 dark:text-dark-300">/ {{ p('requestUnit') }}</span>
+                  <span class="ml-1 text-xs text-gray-500 dark:text-dark-300">/ {{ row.tariff.unit ? t('customUpstream.units.' + row.tariff.unit) : p('requestUnit') }}</span>
                 </td>
                 <td v-else-if="row.tariff?.mode === 'expression'" :colspan="rates.length" class="numeric">
                   <span class="chip bg-primary-50 text-primary-800 dark:bg-primary-500/10 dark:text-primary-200">{{ p('expressionMode') }}</span>
@@ -343,7 +353,7 @@
       >
     </BaseDialog>
     <PriceCatalogEditor
-      v-if="dialog === 'edit'" :row="editing" :error="error" :busy="busy"
+      v-if="dialog === 'edit'" :row="editing" :rows="catalog?.rows" :error="error" :busy="busy"
       @save="saveModel" @reset="resetModel" @close="close"
     />
   </AppLayout>
@@ -358,6 +368,7 @@ import NewFeatureBadge from '@/components/common/NewFeatureBadge.vue'
 import { NEW_FEATURE_NOTICES } from '@/constants/newFeatureNotices'
 import { useAuthStore } from '@/stores/auth'
 import PriceCatalogEditor from '@/components/admin/PriceCatalogEditor.vue'
+import { priceErrorText } from '@/components/admin/priceRules/priceErrors'
 import {
   priceCatalogAPI as api,
   type PriceCatalog,
@@ -393,9 +404,15 @@ const kinds = ['', 'added', 'changed', 'removed', 'conflict', 'different', 'unve
 const matches = (d: CatalogChange, k: string) =>
   !k || (k === 'conflict' ? d.conflict : d.kind === k || d.verification === k)
 const count = (k: string) => catalog.value?.changes.filter((d) => matches(d, k)).length ?? 0
+const missingOnly = ref(false)
+// Rows without facts come from an older backend and are not reported.
+const missingFacts = (r: PriceRow) =>
+  !!r.facts && ![r.profile, r.facts].some((facts) => facts?.context_tokens || facts?.output?.length)
+const missingCount = computed(() => catalog.value?.rows.filter(missingFacts).length ?? 0)
 const filteredRows = computed(() =>
   (catalog.value?.rows ?? []).filter(
     (r) =>
+      (!missingOnly.value || missingFacts(r)) &&
       (!sourceFilter.value || r.source === sourceFilter.value) &&
       [r.model, r.litellm_provider, r.profile?.provider, r.profile?.display_name,
         ...(r.profile?.tags ?? []), ...(r.profile?.endpoints ?? [])]
@@ -410,7 +427,7 @@ const pageCount = computed(() =>
 )
 const visibleRows = computed(() => filteredRows.value.slice((page.value - 1) * 40, page.value * 40))
 const visibleDiff = computed(() => filteredDiff.value.slice((page.value - 1) * 40, page.value * 40))
-watch([tab, search, sourceFilter, diffFilter], () => {
+watch([tab, search, sourceFilter, diffFilter, missingOnly], () => {
   page.value = 1
 })
 watch(pageCount, (n) => {
@@ -530,7 +547,11 @@ function openEdit(row?: PriceRow) {
   dialog.value = 'edit'
 }
 function failure(e: unknown) {
-  return typeof e === 'object' && e && 'message' in e ? String(e.message) : p('failed')
+  return priceErrorText(e, t)
+}
+function ruleNames(row: PriceRow) {
+  const { tiers = [], adjustments = [], min_charge } = row.tariff?.rules ?? {}
+  return [...tiers, ...adjustments].map(rule => rule.name).concat(min_charge == null ? [] : p('rules.minCharge')).join(' · ')
 }
 async function load() {
   const next = await api.get()

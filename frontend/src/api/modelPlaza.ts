@@ -4,6 +4,7 @@
  * 带 token 请求时后端会额外返回专属分组与用户专属倍率。
  */
 
+import type { PriceAdjustment, PriceRules } from '@/utils/priceRules'
 import { apiClient } from './client'
 import type { ModelPlazaMode } from '@/types'
 import type { UserPricingInterval, UserSupportedModelPricing } from './channels'
@@ -60,12 +61,65 @@ export interface PlazaTokenRates {
   storage_per_hour?: number
 }
 
+/** Client APIs that the gateway admits for a model in a group. */
+export type PlazaAPI = 'chat' | 'responses' | 'messages' | 'gemini' | 'images' | 'image_edits' | 'videos' | 'seedance' | 'embeddings' | 'systemone'
+
+/** A publisher's specifications. They describe the model, not what a group allows. */
+export interface ModelFacts {
+  vendor?: string
+  context_tokens?: number
+  max_output_tokens?: number
+  input?: string[]
+  output?: string[]
+  capabilities?: string[]
+  strengths?: string[]
+  open_weights?: boolean
+  scores?: ModelScore[]
+}
+
+/** One independent measurement at a reasoning effort. */
+export interface ModelScore {
+  effort?: string
+  intelligence?: number
+  coding?: number
+  agentic?: number
+  tokens_per_second?: number
+}
+
+/** Must be credited wherever a score is shown. */
+export interface ModelScoreSource {
+  name: string
+  url: string
+  version: string
+  updated: string
+}
+
+/** Price rules as customers see them. Prices are per token, before any group rate. */
+export interface PlazaPriceRules extends PriceRules {
+  timezone: string
+  /** Prices of a request that no tier matches. */
+  base: Record<string, number>
+  adjustments?: (PriceAdjustment & {
+    /** Set for rules about the clock only. */
+    active?: boolean
+    /** The listed prices already contain it. */
+    included?: boolean
+  })[]
+}
+
 export interface PlazaModel {
+  /** Preferred API first. Missing on an older backend. */
+  apis?: PlazaAPI[]
+  /** Measured on this site during the last 24 hours, omitted below 10 requests. */
+  stats?: PlazaPerformanceMetrics
   token_rates?: PlazaTokenRates
   default_token_rates?: PlazaTokenRates
   profile?: { provider?: string; display_name?: string; icon?: string; tags?: string[]; endpoints?: string[]; status?: 'active'|'preview'|'hidden'; description?: string }
   provider?: string
-  tariff_mode?: 'token'|'expression'|'per_request'
+  tariff_mode?: 'token'|'expression'|'per_request'|'rules'
+  /** What a price per request pays for, when it is not one request. */
+  price_unit?: 'second'|'minute'|'image'|'video'|'character'|'other'
+  price_rules?: PlazaPriceRules
   name: string
   platform: string
   /** 实收口径的展示定价：档位可提供绝对单价或相对基础价倍率；均为标准时段价。 */
@@ -103,6 +157,10 @@ export interface ModelPlazaGroup {
   video_rate_multiplier: number
   /** 分组是否启用长上下文阶梯计费；false 时实付列只展示最低档，官方阶梯仅供参考。 */
   long_context_pricing_enabled: boolean
+  /** The group rejects requests that do not stream. */
+  stream_only?: boolean
+  /** The only client that the group serves. */
+  client?: 'claude_code' | 'codex'
   models: PlazaModel[]
 }
 
@@ -126,6 +184,11 @@ export interface ModelPlazaResponse {
   /** 管理员配置的全局价格说明（Markdown）。 */
   description: string
   groups: ModelPlazaGroup[]
+  /** Specifications by public model ID (V2). */
+  facts?: Record<string, ModelFacts>
+  score_source?: ModelScoreSource
+  /** Models by requests in the last 24 hours, most first. The numbers are not disclosed. */
+  popular?: { platform: string; name: string }[]
 }
 
 /** 获取模型广场数据。开关未启用时后端返回 404。 */

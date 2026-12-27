@@ -133,6 +133,7 @@
                 {{ t('modelPlaza.table.reasoningMultiplierBadge', { effort, multiplier }) }}
               </span>
             </div>
+            <PlazaRuleBadges class="mt-1.5" :rules="m.price_rules" :price-display="priceDisplay" />
             <div
               v-if="m.tariff_mode !== 'expression' && !sitePricesOnly && basePriceMultipliers.get(m)?.length"
               class="mt-1.5 flex flex-wrap items-center gap-1 text-[10px] leading-4"
@@ -374,7 +375,7 @@
               class="font-bold text-gray-700 dark:text-gray-300"
               >{{ requestRate(m) }}x</span
             >
-            <template v-else-if="hasCustomRate">
+            <template v-else-if="hasDiscount">
               <span class="mr-1 text-gray-400 line-through dark:text-dark-500">{{ rateMultiplier }}x</span>
               <span class="font-bold text-primary-600 dark:text-primary-400">{{ effectiveRate }}x</span>
             </template>
@@ -387,10 +388,12 @@
 </template>
 
 <script setup lang="ts">
+import { hasRateDiscount } from '@/utils/groupRate'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import { useClipboard } from '@/composables/useClipboard'
+import PlazaRuleBadges from './PlazaRuleBadges.vue'
 import { catalogCacheWrites, plazaClock, tierLabel, tokenIntervals } from './plazaCatalog'
 import { plazaPriceMultipliers, type PlazaPriceMultiplier } from '@/utils/plazaPriceMultipliers'
 import { formatPlazaPrice, plazaOfficialCurrency, type PlazaPriceDisplay } from '@/utils/plazaCurrency'
@@ -424,7 +427,7 @@ const props = defineProps<{
   platform?: string
   /** 分组默认倍率。 */
   rateMultiplier: number
-  /** 用户专属倍率;与默认不同,实付价按此计算并划线展示原倍率。 */
+  /** 用户专属倍率;实付价按此计算，低于参考价时展示划线倍率。 */
   userRateMultiplier?: number | null
   /** 生图独立倍率:true 时图片计费模型的实付倍率取 imageRateMultiplier,不取分组/专属倍率。 */
   imageRateIndependent?: boolean
@@ -485,8 +488,8 @@ function multiplierText(value: PlazaPriceMultiplier): string {
 }
 
 const effectiveRate = computed(() => props.userRateMultiplier ?? props.rateMultiplier)
-const hasCustomRate = computed(
-  () => props.userRateMultiplier != null && props.userRateMultiplier !== props.rateMultiplier
+const hasDiscount = computed(
+  () => hasRateDiscount(props.rateMultiplier, props.userRateMultiplier)
 )
 
 function billingMode(m: PlazaModel): BillingMode {
@@ -497,7 +500,7 @@ function billingModeLabel(m: PlazaModel): string {
   const mode = billingMode(m)
   if (mode === BILLING_MODE_IMAGE) return t('modelPlaza.table.perImage')
   if (mode === BILLING_MODE_VIDEO) return t('modelPlaza.table.perSecond')
-  return t('modelPlaza.table.perRequest')
+  return t(m.price_unit ? 'modelPlaza.table.billedPer.' + m.price_unit : 'modelPlaza.table.perRequest')
 }
 
 /** 价格统一保底 2 位小数,更长的有效小数原样保留。 */
@@ -578,7 +581,7 @@ function perUnitSuffix(m: PlazaModel): string {
   const mode = billingMode(m)
   if (mode === BILLING_MODE_IMAGE) return t('modelPlaza.table.perUnitImage')
   if (mode === BILLING_MODE_VIDEO) return t('modelPlaza.table.perUnitSecond')
-  return t('modelPlaza.table.perUnitRequest')
+  return t(m.price_unit ? 'modelPlaza.table.perUnits.' + m.price_unit : 'modelPlaza.table.perUnitRequest')
 }
 
 function hasCachePricing(m: PlazaModel): boolean {

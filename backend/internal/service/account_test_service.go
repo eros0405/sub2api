@@ -164,6 +164,7 @@ type AccountTestService struct {
 	bpsProbeMu                sync.Mutex
 	bpsProbeAccounts          map[int64]struct{}
 	stateProbeAccounts        sync.Map
+	videoReadProbes           sync.Map
 	modelTraceAccounts        sync.Map
 	cialloAccounts            sync.Map
 	agentIdentityTaskMu       sync.Mutex
@@ -554,6 +555,11 @@ func (s *AccountTestService) TestAccountConnection(c *gin.Context, accountID int
 		return nil
 	}
 
+	if normalizeAccountTestMode(mode) == AccountTestModeDefault {
+		if view, model, inbound := accountForTest(ctx, account, modelID); view != nil {
+			return s.testRoutedAccountConnection(c, view, model, inbound, prompt)
+		}
+	}
 	if account.UsesGeminiUpstreamBridge() {
 		if err := ValidateGeminiUpstreamProtocol(account.Platform, account.Type, account.Credentials); err != nil {
 			return s.sendErrorAndEnd(c, err.Error())

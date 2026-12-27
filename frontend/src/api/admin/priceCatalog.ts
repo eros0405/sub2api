@@ -1,4 +1,7 @@
 import { apiClient } from '../client'
+import type { ModelFacts } from '../modelPlaza'
+import type { PriceRules } from '@/utils/priceRules'
+import type { CustomApiUnit } from './customUpstream'
 
 export type PriceSource = 'builtin' | 'synced' | 'manual' | 'file'
 export interface PriceProfile {
@@ -9,10 +12,18 @@ export interface PriceProfile {
   endpoints?: string[]
   status?: 'active' | 'preview' | 'hidden'
   description?: string
+  /** Specifications. A missing value keeps the automatic one. */
+  context_tokens?: number
+  max_output_tokens?: number
+  input?: string[]
+  output?: string[]
+  capabilities?: string[]
 }
 export interface PriceTariff {
-  mode: 'token' | 'per_request' | 'expression'
+  mode: 'token' | 'per_request' | 'expression' | 'rules'
   per_request?: number
+  /** What per_request pays for, when it is not one request. */
+  unit?: CustomApiUnit
   write_5m?: number
   write_30m?: number
   write_12h?: number
@@ -26,8 +37,11 @@ export interface PriceTariff {
   storage_per_hour?: number
   timezone?: string
   expression?: string
+  rules?: PriceRules
 }
 export interface PriceCard {
+  /** Automatic specifications of a catalog row, without the profile's own values. */
+  facts?: ModelFacts
   profile?: PriceProfile
   tariff?: PriceTariff
   source: PriceSource
@@ -38,7 +52,7 @@ export interface PriceCard {
   cache_read_input_token_cost: number
   cache_creation_input_token_cost: number
   image_only?: boolean
-  [field: string]: string | number | boolean | PriceProfile | PriceTariff | undefined
+  [field: string]: string | number | boolean | PriceProfile | PriceTariff | ModelFacts | undefined
 }
 export interface PriceRow extends PriceCard {
   model: string
@@ -88,10 +102,44 @@ export type PriceProfileEdit = {
   profile?: PriceProfile
   clear_profile?: boolean
 }
-export type PriceQuote = { amount: number; base: number; storage?: number; currency: 'USD' | 'CNY' }
+export interface PriceQuoteRow {
+  context: number
+  output: number
+  amount: number
+  matched?: string[]
+}
+export interface PriceQuoteStep {
+  kind: 'tier' | 'multiplier' | 'fee' | 'min_charge'
+  name?: string
+  value?: number
+  /** Total after this step. */
+  amount: number
+}
+export interface PriceQuote {
+  amount: number
+  base: number
+  storage?: number
+  currency: 'USD' | 'CNY'
+  matched?: string[]
+  steps?: PriceQuoteStep[]
+  compare?: PriceQuoteRow[]
+  /** The visual rules written as one expression. */
+  expression?: string
+}
+export interface PriceQuoteRequest extends PriceEdit {
+  usage: Record<string, number>
+  at?: string
+  storage_token_hours?: number
+  service_tier?: string
+  effort?: string
+  /** A request body, for rules about its parameters. */
+  request?: unknown
+  headers?: Record<string, string>
+  compare?: boolean
+}
 const path = '/admin/price-catalog'
 export const priceCatalogAPI = {
-  quote: async (row: PriceEdit & { usage: Record<string, number>; at?: string; storage_token_hours?: number }) =>
+  quote: async (row: PriceQuoteRequest) =>
     (await apiClient.post<PriceQuote>(path + '/quote', row)).data,
   get: async () => (await apiClient.get<PriceCatalog>(path)).data,
   configure: (revision: number, url: string, minutes: number) =>

@@ -1532,6 +1532,23 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     expect(createAccountMock.mock.calls[0]?.[0]?.extra).not.toHaveProperty('upstream_request_id_header')
   })
 
+  it('sends the upstream routes chosen from a template', async () => {
+    const wrapper = mountModal()
+    await selectButtonByText(wrapper, 'OpenAI')
+    expect(wrapper.find('[data-testid="upstream-routes"]').exists()).toBe(false)
+    await selectButtonByText(wrapper, 'API Key')
+    await wrapper.get('form#create-account-form input[type="text"]').setValue('openai account')
+    await wrapper.get('form#create-account-form input[type="password"]').setValue('test-api-key')
+    await wrapper.get('[data-testid="upstream-routes-template"]').setValue('claudeOnly')
+    await wrapper.get('[data-testid="upstream-routes-replace"]').trigger('click')
+    await wrapper.get('form#create-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(createAccountMock.mock.calls[0]?.[0]?.extra?.upstream_routes).toEqual([
+      { from: ['chat_completions', 'responses', 'anthropic', 'gemini'], to: 'anthropic' }
+    ])
+  })
+
   it('sends the trimmed upstream request id header in extra when filled', async () => {
     const wrapper = mountModal()
     await selectButtonByText(wrapper, 'OpenAI')
@@ -1813,7 +1830,7 @@ describe('CreateAccountModal OpenAI long-context billing', () => {
     await selectButtonByText(apiKeyWrapper, 'API Key')
     const apiKeySelect = apiKeyWrapper.findComponent('[data-testid="create-codex-video-read-bridge-select"]')
     expect(apiKeySelect.exists()).toBe(true)
-    expect((apiKeySelect.props('options') as Array<{ value: string }>).map(o => o.value)).toEqual(['disabled', 'enabled'])
+    expect((apiKeySelect.props('options') as Array<{ value: string }>).map(o => o.value)).toEqual(['disabled', 'auto', 'enabled'])
     await apiKeySelect.vm.$emit('update:modelValue', 'enabled')
     await apiKeyWrapper.get('form#create-account-form input[type="text"]').setValue('Codex Video Relay APIKey')
     await apiKeyWrapper.get('form#create-account-form input[type="password"]').setValue('sk-relay-video')

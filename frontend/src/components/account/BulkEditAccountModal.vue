@@ -1321,6 +1321,23 @@
         </div>
       </div>
 
+      <!-- Upstream API formats -->
+      <div v-if="allUpstreamRoutesCapable" class="space-y-3 border-t border-gray-200 pt-4 dark:border-dark-600">
+        <label class="flex items-center justify-between gap-3">
+          <span>
+            <span class="input-label mb-0">{{ t('admin.accounts.upstreamRoutes.title') }}</span>
+            <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.upstreamRoutes.bulkHint') }}</span>
+          </span>
+          <input
+            v-model="enableUpstreamRoutes"
+            type="checkbox"
+            class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+            data-testid="bulk-edit-upstream-routes-enabled"
+          />
+        </label>
+        <UpstreamRoutesEditor v-if="enableUpstreamRoutes" v-model="upstreamRoutes" :user-id="authStore.user?.id" />
+      </div>
+
       <!-- OpenAI API Key endpoint capabilities -->
       <div v-if="allOpenAIAPIKey" class="border-t border-gray-200 pt-4 dark:border-dark-600">
         <div class="mb-3 flex items-center justify-between gap-4">
@@ -1740,6 +1757,8 @@ import ExcelBPSModeSwitches from './ExcelBPSModeSwitches.vue'
 import ExcelBPSSearchOptions from './ExcelBPSSearchOptions.vue'
 import type { ExcelBPSMode } from '@/utils/excelBPSDefaults'
 import { useExcelBPSDefaults } from '@/composables/useExcelBPSDefaults'
+import { useCustomApiOptions } from '@/composables/useCustomApiOptions'
+import { normalizeCapabilities } from '@/utils/openaiCapabilities'
 import { DEFAULT_BPS_RECOVERY_INTERVAL_MINUTES, MAX_BPS_RECOVERY_INTERVAL_MINUTES, isValidBPSRecoveryInterval, bpsRecoveryIntervalOrDefault } from '@/utils/excelBPSRecovery'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
@@ -1759,6 +1778,8 @@ import AccountUpstreamChannelBinding from './AccountUpstreamChannelBinding.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Select from '@/components/common/Select.vue'
 import CodexVideoReadSettings from '@/components/account/CodexVideoReadSettings.vue'
+import UpstreamRoutesEditor from '@/components/account/UpstreamRoutesEditor.vue'
+import { UPSTREAM_ROUTES_EXTRA_KEY, buildUpstreamRoutes, findUpstreamRouteProblem, supportsUpstreamRoutes, type UpstreamRouteRow } from '@/utils/upstreamRoutes'
 import { type VideoAudioMode, videoAudioSetting, type VideoReadMode, writeVideoReadMode } from '@/utils/codexVideoRead'
 import ProxySelector from '@/components/common/ProxySelector.vue'
 import GroupSelector from '@/components/common/GroupSelector.vue'
@@ -1898,6 +1919,12 @@ const allOpenAIAPIKey = computed(() => {
   )
 })
 
+const allUpstreamRoutesCapable = computed(() =>
+  targetSelectedPlatforms.value.length > 0 &&
+  targetSelectedTypes.value.length > 0 &&
+  targetSelectedPlatforms.value.every(p => targetSelectedTypes.value.every(ty => supportsUpstreamRoutes(p, ty)))
+)
+
 // 上游倍率自动探测已放宽到全部 API-key 平台：只要求所选类型全为 apikey，
 // 平台不限（sub2api 上游即可应答 /v1/sub2api/billing）。
 const allBillingProbeCapable = computed(() => {
@@ -1988,6 +2015,8 @@ const enableOpenAIResponsesMode = ref(false)
 const enableOpenAIWSMode = ref(false)
 const enableOpenAIAPIKeyWSMode = ref(false)
 const enableUpstreamBillingAutoProbe = ref(false)
+const enableUpstreamRoutes = ref(false)
+const upstreamRoutes = ref<UpstreamRouteRow[]>([])
 const enableCodexCLIOnly = ref(false)
 const enableCodexCLIOnlyAppServer = ref(false)
 const enableOpenAICompactMode = ref(false)
@@ -2084,6 +2113,7 @@ const showVideoSettings = computed(() => (allOpenAIOAuthOnly.value && props.dire
   && !(enableExcelBPS.value && excelBPSEnabled.value)) || allOpenAIAPIKey.value)
 watch(allOpenAIAPIKey, (isAPIKeyOnly) => {
   if (isAPIKeyOnly && videoMode.value === 'inherit') videoMode.value = 'disabled'
+  if (!isAPIKeyOnly && videoMode.value === 'auto') videoMode.value = 'inherit'
 }, { immediate: true })
 
 type CodexFingerprintMode = 'off' | 'device' | 'session' | 'full'
@@ -2168,13 +2198,15 @@ const openAITextEndpointCapabilityLabel = computed(() => {
   }
   return t('admin.accounts.openai.capabilityTextAuto')
 })
+const customApis = useCustomApiOptions(enableOpenAIEndpointCapabilities)
 const openAIEndpointCapabilityOptions = computed<
   Array<{ value: OpenAIEndpointCapability; label: string }>
 >(() => [
   { value: 'chat_completions', label: openAITextEndpointCapabilityLabel.value },
   { value: 'embeddings', label: t('admin.accounts.openai.capabilityEmbeddings') },
   { value: 'seedance', label: 'Seedance (Ark)' },
-  { value: 'videos', label: 'OpenAI Videos' }
+  { value: 'videos', label: 'OpenAI Videos' },
+  ...customApis.withChosen(openAIEndpointCapabilities.value)
 ])
 const openAITextGenerationCapabilityEnabled = computed(() =>
   openAIEndpointCapabilities.value.includes('chat_completions')
@@ -2182,12 +2214,6 @@ const openAITextGenerationCapabilityEnabled = computed(() =>
 const openAIResponsesModeApplicable = computed(
   () => !enableOpenAIEndpointCapabilities.value || openAITextGenerationCapabilityEnabled.value
 )
-
-const normalizeOpenAIEndpointCapabilities = (values: OpenAIEndpointCapability[]) => {
-  const allowed: OpenAIEndpointCapability[] = ['chat_completions', 'embeddings', 'seedance', 'videos']
-  const selected = allowed.filter((value) => values.includes(value))
-  return selected.length > 0 ? selected : ['chat_completions', 'embeddings'] as OpenAIEndpointCapability[]
-}
 
 const toggleOpenAIEndpointCapability = (
   capability: OpenAIEndpointCapability,
@@ -2207,7 +2233,7 @@ const toggleOpenAIEndpointCapability = (
     }
     return
   }
-  openAIEndpointCapabilities.value = normalizeOpenAIEndpointCapabilities([
+  openAIEndpointCapabilities.value = normalizeCapabilities([
     ...openAIEndpointCapabilities.value,
     capability
   ])
@@ -2523,6 +2549,10 @@ const buildUpdatePayload = (): Record<string, unknown> | null => {
     )
   }
 
+  if (enableUpstreamRoutes.value && allUpstreamRoutesCapable.value) {
+    ensureExtra()[UPSTREAM_ROUTES_EXTRA_KEY] = buildUpstreamRoutes(upstreamRoutes.value)
+  }
+
   if (enableUpstreamBillingAutoProbe.value) {
     updates.upstream_billing_probe_enabled = upstreamBillingAutoProbeMode.value === 'enabled'
   }
@@ -2697,6 +2727,11 @@ const handleSubmit = async (approvedClearContext?: string) => {
     return
   }
 
+  if (enableUpstreamRoutes.value && allUpstreamRoutesCapable.value && findUpstreamRouteProblem(upstreamRoutes.value)) {
+    appStore.showError(t('admin.accounts.upstreamRoutes.fixProblems'))
+    return
+  }
+
   const hasAnyFieldEnabled =
     enableBaseUrl.value ||
     (enableExcelBPS.value && allOpenAIOAuthOnly.value) ||
@@ -2725,6 +2760,7 @@ const handleSubmit = async (approvedClearContext?: string) => {
     enableOpenAIWSMode.value ||
     enableOpenAIAPIKeyWSMode.value ||
     enableUpstreamBillingAutoProbe.value ||
+    (enableUpstreamRoutes.value && allUpstreamRoutesCapable.value) ||
     enableCodexCLIOnly.value ||
     enableCodexCLIOnlyAppServer.value ||
     (showVideoSettings.value && (applyVideoBridge.value || applyVideoAudio.value)) ||
@@ -2928,6 +2964,8 @@ watch(
       enableOpenAIWSMode.value = false
       enableOpenAIAPIKeyWSMode.value = false
       enableUpstreamBillingAutoProbe.value = false
+      enableUpstreamRoutes.value = false
+      upstreamRoutes.value = []
       enableCodexCLIOnly.value = false
       enableCodexCLIOnlyAppServer.value = false
       applyVideoBridge.value = false

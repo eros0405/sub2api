@@ -1,5 +1,6 @@
 import { getAutoConfig } from '@/api/admin/autoConfig'
 import { defaultExcelBPSDefaults } from '@/utils/excelBPSDefaults'
+vi.mock('@/api/admin/customUpstream', () => ({ customUpstreamAPI: { apis: async () => ({ revision: '', items: [{ id: 'kling', name: 'Kling video' }] }) } }))
 vi.mock('@/api/admin/autoConfig', () => ({ getAutoConfig: vi.fn() }))
 beforeEach(() => { vi.mocked(getAutoConfig).mockResolvedValue({ excel_bps: defaultExcelBPSDefaults() } as Awaited<ReturnType<typeof getAutoConfig>>) })
 import { describe, expect, it, vi, beforeEach } from 'vitest'
@@ -912,6 +913,20 @@ describe('BulkEditAccountModal', () => {
     })
   })
 
+  it('批量设置上游接口规则，规则留空则清除', async () => {
+    const wrapper = mountModal({ selectedPlatforms: ['openai', 'anthropic'], selectedTypes: ['apikey'] })
+    await wrapper.get('[data-testid="bulk-edit-upstream-routes-enabled"]').setValue(true)
+    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(adminAPI.accounts.bulkUpdate).toHaveBeenLastCalledWith([1, 2], { extra: { upstream_routes: [] } })
+    await wrapper.get('[data-testid="upstream-routes-template"]').setValue('allNative')
+    await wrapper.get('[data-testid="upstream-routes-replace"]').trigger('click')
+    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(adminAPI.accounts.bulkUpdate).toHaveBeenLastCalledWith([1, 2], { extra: { upstream_routes: [{ to: 'same' }] } })
+    expect(mountModal({ selectedPlatforms: ['openai', 'grok'], selectedTypes: ['apikey'] }).find('[data-testid="bulk-edit-upstream-routes-enabled"]').exists()).toBe(false)
+  })
+
   it('Responses 路由独立启用，auto 提交 null，强制模式提交明确值', async () => {
     const autoWrapper = mountModal({
       selectedPlatforms: ['openai'],
@@ -959,6 +974,19 @@ describe('BulkEditAccountModal', () => {
     expect(adminAPI.accounts.bulkUpdate).toHaveBeenCalledWith([1, 2], {
       credentials: { openai_capabilities: ['embeddings'] },
       extra: { openai_responses_mode: null }
+    })
+  })
+
+  it('offers custom interfaces', async () => {
+    const wrapper = mountModal({ selectedPlatforms: ['openai'], selectedTypes: ['apikey'] })
+    await wrapper.get('#bulk-edit-openai-endpoint-capabilities-enabled').setValue(true)
+    await flushPromises()
+    await wrapper.get('[data-testid="bulk-edit-openai-endpoint-capability-custom:kling"]').setValue(true)
+    for (const name of ['embeddings', 'chat_completions']) await wrapper.get(`[data-testid="bulk-edit-openai-endpoint-capability-${name}"]`).setValue(false)
+    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(adminAPI.accounts.bulkUpdate).toHaveBeenCalledWith([1, 2], {
+      credentials: { openai_capabilities: ['custom:kling'] }, extra: { openai_responses_mode: null }
     })
   })
 
@@ -1779,7 +1807,7 @@ describe('BulkEditAccountModal', () => {
     })
     wrapper.unmount()
 
-    // OpenAI API Key 批量编辑仅展示启用/禁用两态：启用写 true，禁用清为 null
+    // OpenAI API Key 默认禁用，保留旧布尔值，自动探测单独写入 auto。
     const apiKeyWrapper = mountModal({
       selectedPlatforms: ['openai'],
       selectedTypes: ['apikey']
@@ -1787,10 +1815,17 @@ describe('BulkEditAccountModal', () => {
     expect(apiKeyWrapper.find('#bulk-edit-codex-video-read-bridge-enabled').exists()).toBe(true)
     const apiKeySelect = apiKeyWrapper.get('[data-testid="bulk-codex-video-read-bridge-select"]')
     expect((apiKeySelect.element as HTMLSelectElement).value).toBe('disabled')
-    expect(apiKeySelect.findAll('option').map(o => o.attributes('value'))).toEqual(['disabled', 'enabled'])
+    expect(apiKeySelect.findAll('option').map(o => o.attributes('value'))).toEqual(['disabled', 'auto', 'enabled'])
 
     vi.mocked(adminAPI.accounts.bulkUpdate).mockClear()
     await apiKeyWrapper.get('#bulk-edit-codex-video-read-bridge-enabled').setValue(true)
+    await apiKeySelect.setValue('auto')
+    await apiKeyWrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(adminAPI.accounts.bulkUpdate).toHaveBeenCalledWith([1, 2], {
+      extra: { codex_video_read_bridge: 'auto', codex_video_read_bridge_enabled: null }
+    })
+    vi.mocked(adminAPI.accounts.bulkUpdate).mockClear()
     await apiKeySelect.setValue('enabled')
     await apiKeyWrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
     await flushPromises()

@@ -569,6 +569,9 @@ func ProvideConcurrencyService(cache ConcurrencyCache, accountRepo AccountReposi
 	if snapshot != nil && snapshot.localSnapshotReader != nil {
 		svc.performancePauses = localPerformancePauseReader{reader: snapshot.localSnapshotReader}
 		svc.SetUpstreamPoolAccountReader(localPoolReader{reader: snapshot.localSnapshotReader})
+	} else if limits, ok := accountRepo.(ProviderLimitReader); ok {
+		// A regional node has neither the provider table nor the shared counters.
+		svc.SetProviderLimitReader(limits)
 	}
 	if runtime, ok := cache.(interface{ RunRegionalRuntime(context.Context) }); ok {
 		go runtime.RunRegionalRuntime(svc.apiKeyQueueStopContext())
@@ -1094,6 +1097,16 @@ func ProvideAPIKeyServiceWithGroupProtection(
 	svc, err := ProvideAPIKeyService(apiKeyRepo, userRepo, groupRepo, userSubRepo, userGroupRateRepo, cache, cfg, billingCacheService, concurrencyService, authority, autoCredit)
 	if err == nil {
 		svc.SetCollaboration(teams, sites)
+		if sites != nil {
+			sites.afterTransfer = func(ctx context.Context, owner int64) {
+				svc.InvalidateAuthCacheByUserID(ctx, owner)
+				if billingCacheService != nil {
+					if err := billingCacheService.InvalidateUserBalance(ctx, owner); err != nil {
+						logger.LegacyPrintf("service.subsite", "invalidate balance for owner %d: %v", owner, err)
+					}
+				}
+			}
+		}
 		svc.AppOAuth = NewAppOAuthService(db, svc)
 		svc.groupAntiDistillation = protection
 		svc.accountAntiDistillation = accountProtection
@@ -1127,7 +1140,7 @@ var ProviderSet = wire.NewSet(
 	NewProxyService,
 	NewLotteryService,
 	ProvideRedeemService,
-	NewCatfkService,
+	ProvideCatfkService,
 	NewPromoService,
 	ProvideUsageService,
 	NewDashboardService,
@@ -1247,6 +1260,7 @@ var ProviderSet = wire.NewSet(
 	ProvidePublicTransitService,
 	NewModelPricingResolver,
 	NewModelPlazaPerformanceService,
+	NewCustomUpstreamService,
 	NewModelPlazaService,
 	ProvideContentModerationService,
 	NewAffiliateService,

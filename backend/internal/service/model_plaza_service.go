@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
 )
 
 // PlazaOfficialPricing 模型广场展示用的官方参考价（USD per token），与计费同源：
@@ -32,6 +34,8 @@ type PlazaModel struct {
 	Profile           *CatalogProfile
 	Provider          string
 	TariffMode        string
+	PriceUnit         string // 按次价格实际对应的单位（秒、张等），空表示每次
+	PriceRules        *PlazaPriceRules
 	Name              string
 	Platform          string
 	Pricing           *ChannelModelPricing
@@ -39,6 +43,8 @@ type PlazaModel struct {
 	// V2 public defaults are independent of the group quote and its billing model.
 	DefaultPricing          *ChannelModelPricing
 	DefaultLongContextBasis ContextPricingBasis
+	// APIs are the client APIs that admit this model in this group (V2).
+	APIs []string
 	// LongContextBasis 多档时的计价基准（整单 / 仅超出部分），单档为空。
 	LongContextBasis ContextPricingBasis
 	// TimePricing 计费会生效的分时倍率时段；无分时为 nil。
@@ -70,7 +76,10 @@ type PlazaGroup struct {
 	VideoRateMultiplier  float64
 	// LongContextPricingEnabled 分组是否按上下文长度应用阶梯价；关闭时模型展示的是最低档。
 	LongContextPricingEnabled bool
-	Models                    []PlazaModel
+	// StreamOnly and Client restrict how the group can be called.
+	StreamOnly bool
+	Client     string
+	Models     []PlazaModel
 }
 
 // ModelPlazaService 聚合模型广场数据。
@@ -161,6 +170,7 @@ func (s *ModelPlazaService) ListGroupsForMode(ctx context.Context, mode string) 
 
 	officialMemo := make(map[string]*PlazaOfficialPricing)
 	defaults := make(plazaDefaultPrices)
+	facts := make(map[string]ModelFacts)
 	out := make([]PlazaGroup, 0, len(ids))
 	for i := range groups {
 		g := &groups[i]
@@ -174,6 +184,10 @@ func (s *ModelPlazaService) ListGroupsForMode(ctx context.Context, mode string) 
 		if mode != ModelPlazaModeV2 {
 			for j := range models {
 				models[j].OfficialPricing = s.lookupOfficialPricing(ctx, models[j].Name, officialMemo)
+			}
+		} else {
+			for j := range models {
+				models[j].APIs = plazaModelAPIs(g, &models[j], s.modelFacts(models[j].Name, facts))
 			}
 		}
 		out = append(out, PlazaGroup{
@@ -195,6 +209,8 @@ func (s *ModelPlazaService) ListGroupsForMode(ctx context.Context, mode string) 
 			VideoRateIndependent:      g.VideoRateIndependent,
 			VideoRateMultiplier:       g.VideoRateMultiplier,
 			LongContextPricingEnabled: g.LongContextPricingEnabled,
+			StreamOnly:                g.StreamOnly,
+			Client:                    plazaGroupClient(g),
 		})
 	}
 
@@ -205,6 +221,39 @@ func (s *ModelPlazaService) ListGroupsForMode(ctx context.Context, mode string) 
 		return out[i].Name < out[j].Name
 	})
 	return out, nil
+}
+
+func (s *ModelPlazaService) modelFacts(name string, memo map[string]ModelFacts) ModelFacts {
+	facts, ok := memo[name]
+	if !ok {
+		facts = s.pricingService.ModelFacts(name)
+		memo[name] = facts
+	}
+	return facts
+}
+
+// VisibleFacts describes the given public model IDs. Independent scores are
+// optional, and their source is returned only with them.
+func (s *ModelPlazaService) VisibleFacts(names []string, scores bool) (map[string]*ModelFacts, *ModelScoreSource) {
+	out := make(map[string]*ModelFacts, len(names))
+	var source *ModelScoreSource
+	for _, name := range names {
+		if _, done := out[name]; done {
+			continue
+		}
+		facts := s.pricingService.ModelFacts(name)
+		if !scores {
+			facts.Scores = nil
+		}
+		if len(facts.Scores) > 0 && source == nil {
+			value := loadModelBenchmarks().source
+			source = &value
+		}
+		if !facts.empty() {
+			out[name] = &facts
+		}
+	}
+	return out, source
 }
 
 func (s *ModelPlazaService) plazaAccounts(ctx context.Context, ids []int64) (map[int64][]Account, error) {
@@ -358,8 +407,12 @@ func (s *ModelPlazaService) plazaQuote(ctx context.Context, g *Group, prices *ch
 				if card.operatorRule.err != nil || plazaHostedClaudeAlias(key) {
 					return PlazaModel{}, false
 				}
-				m.TariffMode = card.operatorRule.tariff.Mode
+				m.TariffMode, m.PriceUnit = card.operatorRule.tariff.Mode, card.operatorRule.tariff.Unit
 				m.TokenRates = publicTokenRates(card)
+				if m.TariffMode == "rules" {
+					m.PriceRules = card.operatorRule.publicRules(card.basePricing(), timezone.Now())
+					_, m.LongContextBasis = card.operatorRule.displayPrices(card.basePricing())
+				}
 				previous := m.Pricing
 				m.Pricing = catalogDisplayCard(card)
 				if override != nil {

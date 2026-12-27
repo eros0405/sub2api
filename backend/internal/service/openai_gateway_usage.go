@@ -285,6 +285,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	if !isGrokVideoUsageResult(result, nil) {
 		ApplyOpenAIImageBillingResolution(result)
 	}
+	result.ServiceTier = sentServiceTier(ctx, result.ServiceTier)
 	turnTier, hasTurnTier := resolveOpenAITurnUsageServiceTiers(billingAccount, result)
 	if hasTurnTier {
 		logServiceTierBillingDowngrade("service.openai_gateway", account, result.RequestID, turnTier)
@@ -456,7 +457,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		}
 	}
 
-	if subscription == nil && result.ImageCount == 0 && result.VideoCount == 0 && result.WebSearchCalls == 0 && result.AudioUsage == nil && result.SearchCount == 0 && deepseekSettlementUsage(ctx) == nil && result.WanBaseCost == nil && result.MiniMaxH3BaseCost == nil && customerCostDetails == nil && s.resolver != nil {
+	if subscription == nil && result.ImageCount == 0 && result.VideoCount == 0 && result.WebSearchCalls == 0 && result.AudioUsage == nil && result.SearchCount == 0 && deepseekSettlementUsage(ctx) == nil && result.WanBaseCost == nil && result.MiniMaxH3BaseCost == nil && !result.CustomMeter.countsUnits() && customerCostDetails == nil && s.resolver != nil {
 		multiplier = applyUsageDiscount(ctx, s.usageLogRepo, s.cfg, apiKey, user, account, pricingAt, cost, multiplier, func() bool {
 			for _, model := range billingModels {
 				if s.resolveOpenAIChannelPricing(ctx, model, apiKey) != nil {
@@ -600,6 +601,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		usageLog.TotalCost = cost.TotalCost
 		usageLog.ActualCost = cost.ActualCost
 		usageLog.LongContextBillingApplied = cost.LongContextBillingApplied
+		usageLog.BillingTier = cost.billingTierLabel()
 	}
 	if isVideoUsage && (cost == nil || cost.BillingMode != string(BillingModeToken)) {
 		usageLog.RateMultiplier = videoMultiplier
@@ -757,6 +759,9 @@ func (s *OpenAIGatewayService) calculateOpenAIRecordUsageCost(
 	pricingAt time.Time,
 ) (*CostBreakdown, error) {
 	billingModel := firstUsageBillingModel(billingModels)
+	if result != nil && result.CustomMeter != nil {
+		return s.customAPICost(ctx, apiKey, billingModels, *result.CustomMeter, tokens, multiplier, pricingAt)
+	}
 	if result != nil && result.WanBaseCost != nil && result.VideoCount > 0 {
 		return &CostBreakdown{TotalCost: *result.WanBaseCost, ActualCost: *result.WanBaseCost * videoMultiplier, BillingMode: string(BillingModeVideo)}, nil
 	}
@@ -834,6 +839,10 @@ func (s *OpenAIGatewayService) calculateOpenAIRecordUsageCost(
 				applyModelBillingMultiplier(cost, s.settingService.modelBillingConfigForUsage(ctx), candidate, apiKey.GroupID)
 				tokenCost = cost
 				break
+			}
+			// A broken explicit tariff must not be replaced by an alias price.
+			if errors.Is(err, errUnbillableCatalogTariff) {
+				return nil, err
 			}
 			lastErr = err
 		}
@@ -946,6 +955,9 @@ func (s *OpenAIGatewayService) calculateOpenAIRecordUsageTokenCostForResult(
 	}
 	var combined CostBreakdown
 	for i, turnUsage := range result.TurnUsages {
+		if i == 1 {
+			ctx = withPricingFollowUp(ctx)
+		}
 		turnTokens := turnUsage.billingUsageTokens()
 		turnTier := resolveTurnBillingServiceTier(turnUsage, serviceTier)
 		turnCost, err := s.calculateOpenAIRecordUsageTokenCost(
@@ -1001,6 +1013,7 @@ func (s *OpenAIGatewayService) calculateOpenAIRecordUsageTokenCostForResult(
 		combined.CacheReadCost += turnCost.CacheReadCost
 		combined.TotalCost += turnCost.TotalCost
 		combined.ActualCost += turnCost.ActualCost
+		combined.addPricingStep(turnCost)
 		if turnCost.LongContextBillingApplied {
 			combined.LongContextBillingApplied = true
 		}

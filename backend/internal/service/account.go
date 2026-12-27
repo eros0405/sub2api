@@ -89,6 +89,7 @@ type Account struct {
 	// Request-local transport binding only; never persisted or exported. Final
 	// admission compares the neutral gateway identity before rebuilding a view.
 	upstreamModelProtocolSource *Account
+	upstreamRoute               *UpstreamRoute
 	gatewayProtocolSource       *Account
 	gatewayProtocolModel        string
 	gatewayBindingModel         string
@@ -1954,6 +1955,9 @@ func (a *Account) IsCodingPlan() bool {
 // （按入站协议选择供应商原生端点）。responses 协议仅 deepseek / kimi / minimax 支持
 // （官方原生 Responses 端点，适配 Codex）；zhipu 无此端点。
 func (a *Account) GetAPIProtocol() string {
+	if protocol := a.routedProtocol(); protocol != "" {
+		return protocol
+	}
 	if a != nil && a.Platform == PlatformGemini {
 		return a.GeminiUpstreamProtocol()
 	}
@@ -2018,6 +2022,9 @@ func (a *Account) IsAdaptiveAPIProtocol() bool {
 func (a *Account) GetCNProtocolBaseURL(protocol string) string {
 	if a.UsesGeminiUpstreamBridge() {
 		return a.geminiProtocolBaseURL(protocol)
+	}
+	if a.routedProtocol() != "" {
+		return strings.TrimSpace(a.GetCredential("base_url"))
 	}
 	if a == nil || !a.IsMultiProtocolAPIKey() {
 		return ""
@@ -2362,7 +2369,8 @@ func (a *Account) SupportsOpenAIEndpointCapability(capability OpenAIEndpointCapa
 		return a.Platform == PlatformMiniMax && a.Type == AccountTypeAPIKey && !a.IsCodingPlan() &&
 			strings.TrimSpace(a.GetCredential("base_url")) != ""
 	}
-	if capability == OpenAIEndpointCapabilitySeedance || capability == OpenAIEndpointCapabilityVideos {
+	_, custom := customAPIOfCapability(capability)
+	if custom || capability == OpenAIEndpointCapabilitySeedance || capability == OpenAIEndpointCapabilityVideos {
 		configured, _ := a.openAIEndpointCapabilitySet()
 		return configured[string(capability)] && a.Platform == PlatformOpenAI && a.Type == AccountTypeAPIKey &&
 			strings.TrimSpace(a.GetCredential("base_url")) != ""
@@ -2412,7 +2420,7 @@ func (a *Account) SupportsOpenAIEndpointCapability(capability OpenAIEndpointCapa
 			}
 		case AccountTypeAPIKey:
 			// API Key 账号的上游可能是普通 OpenAI 兼容网关而非 OAuth 桥接上游，
-			// 必须由管理员在账号级显式开启 codex_video_read_bridge=true 才参与调度，
+			// 仅账号级启用或自动探测通过后才参与调度，
 			// 且上游必须支持 Responses API。
 			override := a.CodexVideoReadBridgeOverride()
 			if override == nil || !*override {

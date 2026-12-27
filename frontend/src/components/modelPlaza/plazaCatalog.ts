@@ -1,7 +1,8 @@
-import type { ModelPlazaGroup, PlazaModel, PlazaTimePricingPeriod } from '@/api/modelPlaza'
+import type { ModelFacts, ModelPlazaGroup, ModelPlazaResponse, PlazaModel, PlazaTimePricingPeriod } from '@/api/modelPlaza'
 import type { UserPricingInterval } from '@/api/channels'
 import type { BillingMode } from '@/constants/channel'
 import { formatPlazaPrice, type PlazaPriceDisplay } from '@/utils/plazaCurrency'
+import type { PriceAdjustment } from '@/utils/priceRules'
 import { resolveIntervalPrices } from '@/utils/pricing'
 
 export interface PlazaOffer {
@@ -14,11 +15,19 @@ export interface CatalogEntry {
   name: string
   platform: string
   offers: PlazaOffer[]
+  /** Maker of the model. The platform only says which accounts serve it. */
+  vendor?: string
+  facts?: ModelFacts
+  /** Position by recent requests, starting at zero. */
+  popularity?: number
 }
 
 // The group can be composite. Preserve the model's own platform and exact API ID.
-export function buildCatalog(groups: ModelPlazaGroup[]): CatalogEntry[] {
+export function buildCatalog(
+  groups: ModelPlazaGroup[], extra: Pick<ModelPlazaResponse, 'facts' | 'popular'> = {}
+): CatalogEntry[] {
   const entries = new Map<string, CatalogEntry>()
+  const ranks = new Map(extra.popular?.map((model, index) => [JSON.stringify([model.platform, model.name]), index]))
   for (const group of groups) {
     for (const model of group.models) {
       if (model.profile?.status === 'hidden') continue
@@ -26,7 +35,8 @@ export function buildCatalog(groups: ModelPlazaGroup[]): CatalogEntry[] {
       const key = JSON.stringify([platform, name])
       let entry = entries.get(key)
       if (!entry) {
-        entry = { key, name, platform, offers: [] }
+        const facts = extra.facts?.[name]
+        entry = { key, name, platform, offers: [], facts, vendor: facts?.vendor || model.provider, popularity: ranks.get(key) }
         entries.set(key, entry)
       }
       entry.offers.push({ group, model })
@@ -43,6 +53,10 @@ export const billingLabels = {
   expression: 'modelPlaza.catalog.rulePricing',
   unknown: 'modelPlaza.detail.noPricing'
 }
+
+/** "Per second" and so on for a custom interface, else the usual name of the mode. */
+export const billingLabel = (mode: keyof typeof billingLabels, model: PlazaModel) =>
+  mode === 'per_request' && model.price_unit ? 'modelPlaza.table.billedPer.' + model.price_unit : billingLabels[mode]
 
 export const tokenPriceColumns = [
   { label: 'modelPlaza.table.input', field: 'input_price' },
@@ -120,6 +134,19 @@ export function plazaClock(time: string): string {
   return time.replace(/^(\d{2}:\d{2}):00$/, '$1')
 }
 
+/** "0.5×", "+$0.01" or both. With a translator the fee says that it is per request. */
+export function adjustmentEffect(
+  rule: PriceAdjustment, display?: PlazaPriceDisplay, t?: (key: string, values: Record<string, unknown>) => string
+): string {
+  const parts: string[] = []
+  if (rule.multiplier != null) parts.push(`${rule.multiplier}×`)
+  if (rule.fee != null) {
+    const amount = formatPlazaPrice(rule.fee, 1, 'credit', display)
+    parts.push(t ? t('modelPlaza.rules.perRequest', { amount }) : `+${amount}`)
+  }
+  return parts.join(' ')
+}
+
 export interface CatalogPrice {
   label: string
   lines: { value: string; qualifier?: string }[]
@@ -152,7 +179,8 @@ export function summarizePricing(
     const lines = tiers.length ? tiers : line(pricing.per_request_price)
     const label = pricing.billing_mode === 'video' ? 'perUnitSecond'
       : pricing.billing_mode === 'image' ? 'perUnitImage' : 'perUnitRequest'
-    return lines.length ? [{ label: 'modelPlaza.catalog.standard', lines, suffix: 'modelPlaza.table.' + label }] : []
+    const suffix = 'modelPlaza.table.' + (model.price_unit ? 'perUnits.' + model.price_unit : label)
+    return lines.length ? [{ label: 'modelPlaza.catalog.standard', lines, suffix }] : []
   }
 
   const tiers = tokenIntervals(model)
@@ -164,10 +192,4 @@ export function summarizePricing(
       : line(row[field])
   }))
   return prices.some(price => price.lines.length) ? prices : []
-}
-
-export interface CatalogFilters {
-  platform: string
-  billing: string
-  group: string
 }

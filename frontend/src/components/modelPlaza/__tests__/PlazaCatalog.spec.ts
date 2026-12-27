@@ -83,6 +83,14 @@ describe('Catalog profile and tariff visibility', () => {
     expect(offer.text()).toContain('$0.60')
   })
 
+  it('names what a price of a custom interface pays for', async () => {
+    const video = { ...model('video-1', 'per_request'), tariff_mode: 'per_request' as const, price_unit: 'second' as const }
+    const card = render([group(1, [video])], 'en').get('[data-model-card]')
+    expect(card.text()).toContain('$0.30')
+    expect(card.text()).toContain('/ second')
+    expect(card.text()).not.toContain('/ request')
+  })
+
   it('keeps explicit zeroes and custom cache durations and separates default media rates from group prices', async () => {
     const m = model('voice')
     m.tariff_mode = 'token'
@@ -125,16 +133,16 @@ describe('Catalog profile and tariff visibility', () => {
     expect(card.text()).toContain('A useful model')
     expect(card.text()).toContain('vision')
     expect(card.text()).toContain('Preview')
-    expect(card.text().match(/Priced according to rules/g)).toHaveLength(1)
+    expect(card.text().match(/Priced by formula/g)).toHaveLength(1)
     await wrapper.setProps({ search: '/v1/responses' })
     expect(wrapper.findAll('[data-model-card]')).toHaveLength(1)
-    expect(card.text()).toContain('Priced according to rules')
+    expect(card.text()).toContain('Priced by formula')
     expect(card.find('.catalog-period').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('hidden-model')
     expect(wrapper.text()).not.toContain('SECRET_FORMULA')
     await card.get('button[aria-label^="View group prices"]').trigger('click')
     expect(wrapper.text()).toContain('/v1/responses')
-    expect(wrapper.text()).toContain('Priced according to rules')
+    expect(wrapper.text()).toContain('Priced by formula')
     expect(wrapper.text()).not.toContain('SECRET_FORMULA')
   })
 })
@@ -193,7 +201,7 @@ describe('Model Plaza group performance', () => {
     const open = () => wrapper.get('button[aria-label="查看 demo 的分组价格"]').trigger('click')
     await open()
     await flushPromises()
-    expect(wrapper.findAll('[role=dialog] [role=tab]').map(tab => tab.text())).toEqual(['模型价格', '分组状态'])
+    expect(wrapper.findAll('[role=dialog] [role=tab]').map(tab => tab.text())).toEqual(['模型价格', '模型资料', '怎么调用', '分组状态'])
     expect(wrapper.get(pricesTab).attributes('aria-selected')).toBe('true')
     expect(wrapper.get(activePanel).findAll('[data-plaza-offer]')).toHaveLength(2)
     expect(wrapper.find('[data-performance-panel], [data-plaza-performance]').exists()).toBe(false)
@@ -208,7 +216,7 @@ describe('Model Plaza group performance', () => {
     const remaining = wrapper.getComponent({ name: 'PerformanceStub' })
     expect(remaining.props('groupId')).toBe(1)
     await wrapper.get(pricesTab).trigger('click')
-    expect(wrapper.get('[role=tabpanel][hidden]').findAll('[data-performance-panel]')).toHaveLength(1)
+    expect(wrapper.findAll('[role=tabpanel][hidden] [data-performance-panel]')).toHaveLength(1)
     await wrapper.get(statusTab).trigger('click')
     expect(wrapper.get('[data-performance-panel]').element).toBe(remaining.element)
     expect(toggle.attributes('aria-expanded')).toBe('false')
@@ -235,11 +243,13 @@ describe('Model Plaza group performance', () => {
     await flushPromises()
     const prices = wrapper.get<HTMLButtonElement>(pricesTab)
     const status = wrapper.get<HTMLButtonElement>(statusTab)
+    const facts = wrapper.get<HTMLButtonElement>('[data-plaza-tab="facts"]')
     expect(prices.attributes('aria-selected')).toBe('true')
     expect(wrapper.find('[data-performance-panel]').exists()).toBe(false)
     prices.element.focus()
     for (const [from, key, to] of [
-      [prices, 'ArrowRight', status], [status, 'ArrowLeft', prices],
+      [prices, 'ArrowRight', facts], [facts, 'ArrowLeft', prices],
+      [prices, 'ArrowLeft', status], [status, 'ArrowRight', prices],
       [prices, 'End', status], [status, 'Home', prices]
     ] as const) {
       await from.trigger('keydown', { key })

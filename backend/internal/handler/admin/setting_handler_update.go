@@ -180,23 +180,34 @@ type UpdateSettingsRequest struct {
 	GoogleOAuthFrontendRedirectURL string `json:"google_oauth_frontend_redirect_url"`
 
 	// OEM设置
-	SiteName                    string                `json:"site_name"`
-	SiteLogo                    string                `json:"site_logo"`
-	SiteSubtitle                string                `json:"site_subtitle"`
-	APIBaseURL                  string                `json:"api_base_url"`
-	ContactInfo                 string                `json:"contact_info"`
-	DocURL                      string                `json:"doc_url"`
-	HomeContent                 string                `json:"home_content"`
-	CompactHomeEnabled          bool                  `json:"compact_home_enabled"`
-	HideCcsImportButton         bool                  `json:"hide_ccs_import_button"`
-	PurchaseSubscriptionEnabled *bool                 `json:"purchase_subscription_enabled"`
-	PurchaseSubscriptionURL     *string               `json:"purchase_subscription_url"`
-	TableDefaultPageSize        int                   `json:"table_default_page_size"`
-	TablePageSizeOptions        []int                 `json:"table_page_size_options"`
-	CatfkEnabled                *bool                 `json:"catfk_enabled"`
-	CatfkShopURL                *string               `json:"catfk_shop_url"`
-	CustomMenuItems             *[]dto.CustomMenuItem `json:"custom_menu_items"`
-	CustomEndpoints             *[]dto.CustomEndpoint `json:"custom_endpoints"`
+	SiteName                    string                          `json:"site_name"`
+	SiteLogo                    string                          `json:"site_logo"`
+	SiteSubtitle                string                          `json:"site_subtitle"`
+	APIBaseURL                  string                          `json:"api_base_url"`
+	ContactInfo                 string                          `json:"contact_info"`
+	DocURL                      string                          `json:"doc_url"`
+	HomeContent                 string                          `json:"home_content"`
+	CompactHomeEnabled          bool                            `json:"compact_home_enabled"`
+	HideCcsImportButton         bool                            `json:"hide_ccs_import_button"`
+	PurchaseSubscriptionEnabled *bool                           `json:"purchase_subscription_enabled"`
+	PurchaseSubscriptionURL     *string                         `json:"purchase_subscription_url"`
+	TableDefaultPageSize        int                             `json:"table_default_page_size"`
+	TablePageSizeOptions        []int                           `json:"table_page_size_options"`
+	CatfkEnabled                *bool                           `json:"catfk_enabled"`
+	CatfkShopURL                *string                         `json:"catfk_shop_url"`
+	LiandongEnabled             *bool                           `json:"liandong_enabled"`
+	LiandongDisplayName         *string                         `json:"liandong_display_name"`
+	LiandongShopURL             *string                         `json:"liandong_shop_url"`
+	LiandongMerchantToken       *string                         `json:"liandong_merchant_token"`
+	LiandongClearMerchantToken  bool                            `json:"liandong_clear_merchant_token"`
+	LiandongMerchantCookie      *string                         `json:"liandong_merchant_cookie"`
+	LiandongClearMerchantCookie bool                            `json:"liandong_clear_merchant_cookie"`
+	LiandongProxyID             *int64                          `json:"liandong_proxy_id"`
+	LiandongProxyURL            *string                         `json:"liandong_proxy_url"`
+	LiandongGoodsMap            *[]service.LiandongGoodsMapping `json:"liandong_goods_map"`
+	LiandongSyncPricing         *bool                           `json:"liandong_sync_pricing"`
+	CustomMenuItems             *[]dto.CustomMenuItem           `json:"custom_menu_items"`
+	CustomEndpoints             *[]dto.CustomEndpoint           `json:"custom_endpoints"`
 
 	// 默认配置
 	DefaultConcurrency                        int                               `json:"default_concurrency"`
@@ -289,6 +300,8 @@ type UpdateSettingsRequest struct {
 	OpenAICodexUserAgent                   *string   `json:"openai_codex_user_agent"`
 	OpenAICodexClientVersion               *string   `json:"openai_codex_client_version"`
 	OpenAICodexVersionAutoSyncEnabled      *bool     `json:"openai_codex_version_auto_sync_enabled"`
+	ReasoningEffortFallbackEnabled         *bool     `json:"reasoning_effort_fallback_enabled"`
+	ReasoningEffortFallbackDefault         *string   `json:"reasoning_effort_fallback_default"`
 	OpenAIRequestTimezoneEnabled           *bool     `json:"openai_request_timezone_enabled"`
 	OpenAIRequestTimezoneAuto              *bool     `json:"openai_request_timezone_auto"`
 	OpenAICodexTicketEnabled               *bool     `json:"openai_codex_ticket_enabled"`
@@ -415,6 +428,7 @@ type UpdateSettingsRequest struct {
 	ModelPlazaMode               string                              `json:"model_plaza_mode"`
 	ModelPlazaRequireAuth        *bool                               `json:"model_plaza_require_auth"`
 	ModelPlazaPerformanceEnabled bool                                `json:"model_plaza_performance_enabled"`
+	ModelPlazaScoresEnabled      bool                                `json:"model_plaza_scores_enabled"`
 	ModelPlazaDescription        *string                             `json:"model_plaza_description"`
 	ModelPlazaUSDToCNYRate       *float64                            `json:"model_plaza_usd_to_cny_rate" binding:"omitempty,gt=0"`
 	ModelPlazaCurrency           *service.ModelPlazaCurrencySettings `json:"model_plaza_currency"`
@@ -466,6 +480,7 @@ type UpdateSettingsRequest struct {
 	RequestCaptureEnabled                 *bool   `json:"request_capture_enabled"`
 	RequestCaptureQuotaMiB                *int64  `json:"request_capture_quota_mib"`
 	RequestCaptureRetentionDays           *int    `json:"request_capture_retention_days"`
+	PaofuOpsEnabled                       *bool   `json:"paofu_ops_enabled"`
 	ExcelBPSImageMode                     *string `json:"excel_bps_image_mode"`
 	ExcelBPSImageRelayEnabled             *bool   `json:"excel_bps_image_relay_enabled"`
 	ExcelBPSImageBaseURL                  *string `json:"excel_bps_image_base_url"`
@@ -482,6 +497,7 @@ type UpdateSettingsRequest struct {
 	ExcelBPSImageStorageEntries           *int    `json:"excel_bps_image_storage_entries"`
 	ExcelBPSImageTTLMinutes               *int    `json:"excel_bps_image_ttl_minutes"`
 
+	SidebarHiddenMenuItems  []string `json:"sidebar_hidden_menu_items" binding:"max=100,dive,max=128"`
 	SmartOpsHiddenMenuItems []string `json:"smart_ops_hidden_menu_items" binding:"max=100,dive,max=128"`
 }
 
@@ -576,6 +592,9 @@ func omittedSettingKeys(sentFields map[string]json.RawMessage) service.OmittedSe
 }
 
 func settingsAuditRequest(req UpdateSettingsRequest) UpdateSettingsRequest {
+	req.LiandongMerchantToken = nil
+	req.LiandongMerchantCookie = nil
+	req.LiandongProxyURL = nil
 	req.QQConnectAppKey = nil
 	req.ResendAPIKeyChanged = strings.TrimSpace(req.ResendAPIKey) != ""
 	req.ResendAPIKey = ""
@@ -693,6 +712,12 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		req.ModelPlazaPerformanceEnabled = previousSettings.ModelPlazaPerformanceEnabled
 	} else if string(sentFields[service.SettingKeyModelPlazaPerformanceEnabled]) == "null" {
 		response.BadRequest(c, "model_plaza_performance_enabled must be a boolean")
+		return
+	}
+	if _, skip := omitted[service.SettingKeyModelPlazaScoresEnabled]; skip {
+		req.ModelPlazaScoresEnabled = previousSettings.ModelPlazaScoresEnabled
+	} else if string(sentFields[service.SettingKeyModelPlazaScoresEnabled]) == "null" {
+		response.BadRequest(c, "model_plaza_scores_enabled must be a boolean")
 		return
 	}
 	if _, skip := omitted[service.SettingKeyModelPlazaMode]; skip {
@@ -1596,6 +1621,98 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			return
 		}
 	}
+	liandongEnabled := previousSettings.LiandongEnabled
+	if req.LiandongEnabled != nil {
+		liandongEnabled = *req.LiandongEnabled
+	}
+	liandongDisplayName := previousSettings.LiandongDisplayName
+	if req.LiandongDisplayName != nil {
+		liandongDisplayName = strings.TrimSpace(*req.LiandongDisplayName)
+		if len([]rune(liandongDisplayName)) > 32 {
+			response.BadRequest(c, "Liandong display name is too long (max 32 characters)")
+			return
+		}
+	}
+	liandongShopURL := previousSettings.LiandongShopURL
+	if req.LiandongShopURL != nil {
+		rawShop := strings.TrimSuffix(strings.TrimSpace(*req.LiandongShopURL), "/")
+		if rawShop == "" {
+			liandongShopURL = ""
+		} else {
+			canonical, _, _, _, err := service.ParseLiandongShopURL(rawShop)
+			if err != nil {
+				response.BadRequest(c, "Invalid Liandong shop URL")
+				return
+			}
+			liandongShopURL = canonical
+		}
+	}
+	liandongMerchantToken := previousSettings.LiandongMerchantToken
+	liandongMerchantCookie := previousSettings.LiandongMerchantCookie
+	if service.LiandongShopOriginChanged(previousSettings.LiandongShopURL, liandongShopURL) {
+		liandongMerchantToken = ""
+		liandongMerchantCookie = ""
+	}
+	if req.LiandongClearMerchantToken {
+		liandongMerchantToken = ""
+	} else if req.LiandongMerchantToken != nil && strings.TrimSpace(*req.LiandongMerchantToken) != "" {
+		tok := strings.TrimSpace(*req.LiandongMerchantToken)
+		if len(tok) > 2048 || strings.ContainsAny(tok, "\r\n") {
+			response.BadRequest(c, "Invalid Liandong merchant token")
+			return
+		}
+		liandongMerchantToken = tok
+	}
+	if req.LiandongClearMerchantCookie {
+		liandongMerchantCookie = ""
+	} else if req.LiandongMerchantCookie != nil && strings.TrimSpace(*req.LiandongMerchantCookie) != "" {
+		ck := strings.TrimSpace(*req.LiandongMerchantCookie)
+		if len(ck) > 8192 || strings.ContainsAny(ck, "\r\n") {
+			response.BadRequest(c, "Invalid Liandong merchant cookie")
+			return
+		}
+		liandongMerchantCookie = ck
+	}
+	liandongProxyID := previousSettings.LiandongProxyID
+	if req.LiandongProxyID != nil {
+		if *req.LiandongProxyID < 0 {
+			response.BadRequest(c, "Invalid Liandong proxy ID")
+			return
+		}
+		liandongProxyID = *req.LiandongProxyID
+	}
+	liandongProxyURL := previousSettings.LiandongProxyURL
+	if req.LiandongProxyURL != nil {
+		rawProxy := strings.TrimSpace(*req.LiandongProxyURL)
+		if rawProxy == "" {
+			liandongProxyURL = ""
+		} else if service.IsMaskedProxyURL(rawProxy) {
+			if liandongProxyURL == "" {
+				response.BadRequest(c, "Missing stored Liandong proxy URL")
+				return
+			}
+		} else {
+			normalized, err := service.ValidateLiandongProxyURL(rawProxy)
+			if err != nil {
+				response.BadRequest(c, "Invalid Liandong proxy URL")
+				return
+			}
+			liandongProxyURL = normalized
+		}
+	}
+	liandongGoodsMap := previousSettings.LiandongGoodsMap
+	if req.LiandongGoodsMap != nil {
+		norm, err := service.NormalizeLiandongGoodsMap(*req.LiandongGoodsMap)
+		if err != nil {
+			response.BadRequest(c, err.Error())
+			return
+		}
+		liandongGoodsMap = service.EncodeLiandongGoodsMap(norm)
+	}
+	liandongSyncPricing := previousSettings.LiandongSyncPricing
+	if req.LiandongSyncPricing != nil {
+		liandongSyncPricing = *req.LiandongSyncPricing
+	}
 	customMenuJSON := previousSettings.CustomMenuItems
 	if req.CustomMenuItems != nil {
 		items := *req.CustomMenuItems
@@ -2007,6 +2124,17 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		TablePageSizeOptions:                   req.TablePageSizeOptions,
 		CatfkEnabled:                           catfkEnabled,
 		CatfkShopURL:                           catfkShopURL,
+		LiandongEnabled:                        liandongEnabled,
+		LiandongDisplayName:                    liandongDisplayName,
+		LiandongShopURL:                        liandongShopURL,
+		LiandongMerchantToken:                  liandongMerchantToken,
+		LiandongMerchantTokenConfigured:        liandongMerchantToken != "",
+		LiandongMerchantCookie:                 liandongMerchantCookie,
+		LiandongMerchantCookieConfigured:       liandongMerchantCookie != "",
+		LiandongProxyID:                        liandongProxyID,
+		LiandongProxyURL:                       liandongProxyURL,
+		LiandongGoodsMap:                       liandongGoodsMap,
+		LiandongSyncPricing:                    liandongSyncPricing,
 		CustomMenuItems:                        customMenuJSON,
 		CustomEndpoints:                        customEndpointsJSON,
 		DefaultConcurrency:                     req.DefaultConcurrency,
@@ -2041,6 +2169,12 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		MaxClaudeCodeVersion:        req.MaxClaudeCodeVersion,
 		AllowUngroupedKeyScheduling: req.AllowUngroupedKeyScheduling,
 		BackendModeEnabled:          req.BackendModeEnabled,
+		SidebarHiddenMenuItems: func() []string {
+			if _, sent := sentFields[service.SettingKeySidebarHiddenMenuItems]; sent {
+				return req.SidebarHiddenMenuItems
+			}
+			return previousSettings.SidebarHiddenMenuItems
+		}(),
 		SmartOpsHiddenMenuItems: func() []string {
 			if _, sent := sentFields["smart_ops_hidden_menu_items"]; sent {
 				return req.SmartOpsHiddenMenuItems
@@ -2052,6 +2186,12 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 				return *req.RequestCaptureEnabled
 			}
 			return previousSettings.RequestCaptureEnabled
+		}(),
+		PaofuOpsEnabled: func() bool {
+			if req.PaofuOpsEnabled != nil {
+				return *req.PaofuOpsEnabled
+			}
+			return previousSettings.PaofuOpsEnabled
 		}(),
 		RequestCaptureQuotaMiB: func() int64 {
 			if req.RequestCaptureQuotaMiB != nil {
@@ -2300,6 +2440,13 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 				return *req.OpenAICodexVersionAutoSyncEnabled
 			}
 			return previousSettings.OpenAICodexVersionAutoSyncEnabled
+		}(),
+		ReasoningEffortFallbackEnabled: boolValueOrDefault(req.ReasoningEffortFallbackEnabled, previousSettings.ReasoningEffortFallbackEnabled),
+		ReasoningEffortFallbackDefault: func() string {
+			if req.ReasoningEffortFallbackDefault != nil {
+				return *req.ReasoningEffortFallbackDefault
+			}
+			return previousSettings.ReasoningEffortFallbackDefault
 		}(),
 		OpenAIRequestTimezoneEnabled: func() bool {
 			if req.OpenAIRequestTimezoneEnabled != nil {
@@ -2650,6 +2797,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		}(),
 		ModelPlazaMode:               req.ModelPlazaMode,
 		ModelPlazaPerformanceEnabled: req.ModelPlazaPerformanceEnabled,
+		ModelPlazaScoresEnabled:      req.ModelPlazaScoresEnabled,
 		ModelPlazaRequireAuth: func() bool {
 			if req.ModelPlazaRequireAuth != nil {
 				return *req.ModelPlazaRequireAuth
@@ -3032,6 +3180,15 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		TablePageSizeOptions:                                   updatedSettings.TablePageSizeOptions,
 		CatfkEnabled:                                           updatedSettings.CatfkEnabled,
 		CatfkShopURL:                                           updatedSettings.CatfkShopURL,
+		LiandongEnabled:                                        updatedSettings.LiandongEnabled,
+		LiandongDisplayName:                                    updatedSettings.LiandongDisplayName,
+		LiandongShopURL:                                        updatedSettings.LiandongShopURL,
+		LiandongMerchantTokenConfigured:                        updatedSettings.LiandongMerchantTokenConfigured,
+		LiandongMerchantCookieConfigured:                       updatedSettings.LiandongMerchantCookieConfigured,
+		LiandongProxyID:                                        updatedSettings.LiandongProxyID,
+		LiandongProxyURL:                                       service.MaskProxyURL(updatedSettings.LiandongProxyURL),
+		LiandongGoodsMap:                                       parseLiandongGoodsMapForDTO(updatedSettings.LiandongGoodsMap),
+		LiandongSyncPricing:                                    updatedSettings.LiandongSyncPricing,
 		CustomMenuItems:                                        dto.ParseCustomMenuItems(updatedSettings.CustomMenuItems),
 		CustomEndpoints:                                        dto.ParseCustomEndpoints(updatedSettings.CustomEndpoints),
 		DefaultConcurrency:                                     updatedSettings.DefaultConcurrency,
@@ -3074,6 +3231,8 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		OpenAICodexClientVersion:                               updatedSettings.OpenAICodexClientVersion,
 		OpenAICodexClientVersionSynced:                         updatedSettings.OpenAICodexClientVersionSynced,
 		OpenAICodexVersionAutoSyncEnabled:                      updatedSettings.OpenAICodexVersionAutoSyncEnabled,
+		ReasoningEffortFallbackEnabled:                         updatedSettings.ReasoningEffortFallbackEnabled,
+		ReasoningEffortFallbackDefault:                         updatedSettings.ReasoningEffortFallbackDefault,
 		OpenAIRequestTimezoneEnabled:                           updatedSettings.OpenAIRequestTimezoneEnabled,
 		OpenAIRequestTimezoneAuto:                              updatedSettings.OpenAIRequestTimezoneAuto,
 		OpenAICodexTicketEnabled:                               updatedSettings.OpenAICodexTicketEnabled,
@@ -3192,6 +3351,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		ModelPlazaMode:               updatedSettings.ModelPlazaMode,
 		ModelPlazaRequireAuth:        updatedSettings.ModelPlazaRequireAuth,
 		ModelPlazaPerformanceEnabled: updatedSettings.ModelPlazaPerformanceEnabled,
+		ModelPlazaScoresEnabled:      updatedSettings.ModelPlazaScoresEnabled,
 		ModelPlazaDescription:        updatedSettings.ModelPlazaDescription,
 		ModelPlazaUSDToCNYRate:       updatedSettings.ModelPlazaUSDToCNYRate,
 		ModelPlazaCurrency:           updatedSettings.ModelPlazaCurrency,
@@ -3214,10 +3374,12 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		UsageShowCacheRate:                    updatedSettings.UsageShowCacheRate,
 		UsageShowCacheRateToUsers:             updatedSettings.UsageShowCacheRateToUsers,
 		UsageShowUpstreamResponseModelToUsers: updatedSettings.UsageShowUpstreamResponseModelToUsers,
+		SidebarHiddenMenuItems:                updatedSettings.SidebarHiddenMenuItems,
 		SmartOpsHiddenMenuItems:               updatedSettings.SmartOpsHiddenMenuItems,
 		RequestCaptureEnabled:                 updatedSettings.RequestCaptureEnabled,
 		RequestCaptureQuotaMiB:                updatedSettings.RequestCaptureQuotaMiB,
 		RequestCaptureRetentionDays:           updatedSettings.RequestCaptureRetentionDays,
+		PaofuOpsEnabled:                       updatedSettings.PaofuOpsEnabled,
 		ExcelBPSImageMode:                     updatedSettings.ExcelBPSImageMode,
 		ExcelBPSImageRelayEnabled:             updatedSettings.ExcelBPSImageRelayEnabled,
 		ExcelBPSImageMaxImageMiB:              updatedSettings.ExcelBPSImageMaxImageMiB,

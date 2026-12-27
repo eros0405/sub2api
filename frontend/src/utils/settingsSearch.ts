@@ -20,6 +20,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { tab: 'security', id: 'admin-api-key', titleKey: 'admin.settings.adminApiKey.title' },
   { tab: 'gateway', id: 'overload-cooldown', titleKey: 'admin.settings.overloadCooldown.title' },
   { tab: 'gateway', id: 'rate-limit429cooldown', titleKey: 'admin.settings.rateLimit429Cooldown.title' },
+  { tab: 'gateway', id: 'request-failover', titleKey: 'admin.settings.requestFailover.title', keywordKeys: ['admin.settings.requestFailover.timeoutTitle', 'admin.settings.requestFailover.description'] },
   { tab: 'gateway', id: 'openai-response-header-timeout', titleKey: 'admin.settings.openaiResponseHeaderTimeout.title' },
   { tab: 'gateway', id: 'openai-websocket-ingress', titleKey: 'admin.settings.openaiWebSocketIngress.title', keywordKeys: ['admin.settings.openaiWebSocketIngress.description'] },
   { tab: 'gateway', id: 'stream-timeout', titleKey: 'admin.settings.streamTimeout.title' },
@@ -56,7 +57,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { tab: 'features', id: 'error-requests', titleKey: 'errorInsights.settingsTitle', keywordKeys: ['errorInsights.balanceLabel', 'errorInsights.hide', 'errorInsights.collapse'] },
   { tab: 'features', id: 'api-key-multi-group', titleKey: 'admin.settings.features.apiKeyMultiGroup.title', keywordKeys: ['description', 'enabled'].map(key => `admin.settings.features.apiKeyMultiGroup.${key}`) },
   { tab: 'features', id: 'request-capture', titleKey: 'admin.requestCapture.title' },
-  { tab: 'features', id: 'smart-ops-sidebar', titleKey: 'admin.settings.features.smartOpsSidebar.title' },
+  { tab: 'features', id: 'smart-ops-sidebar', titleKey: 'admin.settings.features.smartOpsSidebar.title', keywordKeys: ['accountOps.smartTitle', 'admin.settings.features.smartOpsSidebar.description'] },
   { tab: 'features', id: 'features-excel-bps-images', titleKey: 'admin.settings.features.excelBpsImages.title' },
   { tab: 'features', id: 'features-channel-monitor', titleKey: 'admin.settings.features.channelMonitor.title' },
   { tab: 'features', id: 'features-available-channels', titleKey: 'admin.settings.features.availableChannels.title' },
@@ -82,7 +83,7 @@ export function settingsSearchItems(t: (key: string) => string, locale: string, 
       keywords: [
         section.titleKey, ...(section.title ?? []), ...(section.keywordKeys ?? []).map(key => t(key)),
         ...(section.id === 'features-model-plaza' && plazaMode === 'v2'
-          ? [t('admin.settings.features.modelPlaza.performance'), t('admin.settings.features.modelPlaza.performanceHint')]
+          ? ['performance', 'performanceHint', 'scores', 'scoresHint'].map(key => t('admin.settings.features.modelPlaza.' + key))
           : [])
       ].filter(Boolean).join(' ')
     }))
@@ -90,7 +91,7 @@ export function settingsSearchItems(t: (key: string) => string, locale: string, 
   const translate = (text: SettingsField['label']) => typeof text === 'string' ? t(text) : text[locale.startsWith('zh') ? 0 : 1]
   const panels = new Map<string, SearchNavItem>()
   for (const field of fields) {
-    if (field.id === 'features.modelPlaza.performance' && plazaMode !== 'v2') continue
+    if (['features.modelPlaza.performance', 'features.modelPlaza.scores'].includes(field.id ?? '') && plazaMode !== 'v2') continue
     if (field.id === 'features.modelPlaza.officialCurrency' && plazaMode === 'v2') continue
     const tab = tabs.find(item => item.path === `/admin/settings?tab=${field.tab}`)
     if (!tab) continue

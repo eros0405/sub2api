@@ -223,6 +223,7 @@ const routes: RouteRecordRaw[] = [
       descriptionKey: 'dashboard.welcomeMessage'
     }
   },
+  { path: '/supplier/:section?', name: 'SupplierPortal', component: () => import('@/views/supplier/SupplierView.vue'), meta: { requiresAuth: true, title: 'Supplier portal', titleKey: 'supplierPortal.title' } },
   {
     path: '/connect',
     name: 'ConnectHub',
@@ -246,6 +247,12 @@ const routes: RouteRecordRaw[] = [
     name: 'SubsiteCustomers',
     component: () => import('@/views/user/SubsiteCustomersView.vue'),
     meta: { requiresAuth: true, title: 'Customers and settlements', titleKey: 'companySites.customerLedger' }
+  },
+  {
+    path: '/my-sites/announcements',
+    name: 'SubsiteAnnouncements',
+    component: () => import('@/views/user/SubsiteAnnouncementsView.vue'),
+    meta: { requiresAuth: true, title: 'Subsite announcements', titleKey: 'companySites.announcements' }
   },
   {path:'/teams',name:'Teams',component:()=>import('@/views/user/TeamsView.vue'),meta:{requiresAuth:true,title:'Teams',titleKey:'teams.title'}},
   {path:'/teams/invite/:token',name:'TeamInviteAccept',component:()=>import('@/views/user/TeamInviteAcceptView.vue'),meta:{requiresAuth:false,title:'Team invitation',titleKey:'teams.invitePage.title'}},
@@ -654,6 +661,12 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, requiresAdmin: true, title: 'Global model prices', titleKey: 'priceCatalog.title' }
   },
   {
+    path: '/admin/custom-upstream',
+    name: 'AdminCustomUpstream',
+    component: () => import('@/views/admin/CustomUpstreamView.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: 'Custom interfaces and rewriting', titleKey: 'customUpstream.title' }
+  },
+  {
     path: '/admin/channels',
     redirect: '/admin/channels/pricing'
   },
@@ -763,6 +776,9 @@ const routes: RouteRecordRaw[] = [
       descriptionKey: 'admin.accounts.description'
     }
   },
+  { path: '/admin/suppliers', name: 'AdminSuppliers', component: () => import('@/views/admin/SuppliersView.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'Suppliers', titleKey: 'supplierPortal.adminTitle' } },
+  { path: '/admin/supplier-board', name: 'AdminSupplierBoard', component: () => import('@/views/admin/SupplierBoardView.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'Supplier group board', titleKey: 'supplierPortal.board' } },
+  { path: '/admin/supplier-settings', name: 'AdminSupplierSettings', component: () => import('@/views/admin/SupplierSettingsView.vue'), meta: { requiresAuth: true, requiresAdmin: true, title: 'Supplier settings', titleKey: 'supplierPortal.settings' } },
   {
     path: '/admin/plugins',
     name: 'AdminPlugins',
@@ -1026,7 +1042,9 @@ const routes: RouteRecordRaw[] = [
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes,
-  scrollBehavior(to, _from, savedPosition) {
+  scrollBehavior(to, from, savedPosition) {
+    // The plaza keeps its filters and the open model in the address.
+    if (to.path === '/model-plaza' && from.path === to.path) return false
     // SettingsView waits for its async form and reveals the target tab first.
     if (to.path === '/admin/settings' && settingsLocation(to.query.tab, to.hash).linked) return false
     // Scroll to saved position when using browser back/forward
@@ -1137,6 +1155,7 @@ router.beforeEach(async (to, _from, next) => {
   if (!requiresAuth) {
     // If already authenticated and trying to access login/register, redirect to appropriate dashboard
     if (authStore.isAuthenticated && (to.path === '/login' || to.path === '/register')) {
+      if (authStore.user?.supplier_id) { next('/supplier'); return }
       // In backend mode, non-admin users should NOT be redirected away from login
       // (they are blocked from all protected routes, so redirecting would cause a loop)
       if (appStore.backendModeEnabled && !authStore.isAdmin) {
@@ -1218,6 +1237,15 @@ router.beforeEach(async (to, _from, next) => {
       path: '/login',
       query: { redirect: to.fullPath } // Save intended destination
     })
+    return
+  }
+
+  if (authStore.user?.supplier_id && !to.path.startsWith('/supplier')) {
+    next('/supplier')
+    return
+  }
+  if (!authStore.user?.supplier_id && to.path.startsWith('/supplier')) {
+    next('/dashboard')
     return
   }
 

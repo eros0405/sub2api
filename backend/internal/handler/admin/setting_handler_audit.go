@@ -36,11 +36,17 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if before.ErrorRequestsBalanceMode != after.ErrorRequestsBalanceMode {
 		changed = append(changed, service.SettingKeyErrorRequestsBalanceMode)
 	}
+	if !reflect.DeepEqual(before.SidebarHiddenMenuItems, after.SidebarHiddenMenuItems) {
+		changed = append(changed, service.SettingKeySidebarHiddenMenuItems)
+	}
 	if !reflect.DeepEqual(before.SmartOpsHiddenMenuItems, after.SmartOpsHiddenMenuItems) {
 		changed = append(changed, "smart_ops_hidden_menu_items")
 	}
 	if before.RequestCaptureEnabled != after.RequestCaptureEnabled {
 		changed = append(changed, "request_capture_enabled")
+	}
+	if before.PaofuOpsEnabled != after.PaofuOpsEnabled {
+		changed = append(changed, "paofu_ops_enabled")
 	}
 	if before.RequestCaptureQuotaMiB != after.RequestCaptureQuotaMiB {
 		changed = append(changed, "request_capture_quota_mib")
@@ -508,6 +514,33 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	if before.CatfkShopURL != after.CatfkShopURL {
 		changed = append(changed, "catfk_shop_url")
 	}
+	if before.LiandongEnabled != after.LiandongEnabled {
+		changed = append(changed, "liandong_enabled")
+	}
+	if before.LiandongDisplayName != after.LiandongDisplayName {
+		changed = append(changed, "liandong_display_name")
+	}
+	if before.LiandongShopURL != after.LiandongShopURL {
+		changed = append(changed, "liandong_shop_url")
+	}
+	if before.LiandongMerchantToken != after.LiandongMerchantToken {
+		changed = append(changed, "liandong_merchant_token")
+	}
+	if before.LiandongMerchantCookie != after.LiandongMerchantCookie {
+		changed = append(changed, "liandong_merchant_cookie")
+	}
+	if before.LiandongProxyID != after.LiandongProxyID {
+		changed = append(changed, "liandong_proxy_id")
+	}
+	if before.LiandongProxyURL != after.LiandongProxyURL {
+		changed = append(changed, "liandong_proxy_url")
+	}
+	if before.LiandongGoodsMap != after.LiandongGoodsMap {
+		changed = append(changed, "liandong_goods_map")
+	}
+	if before.LiandongSyncPricing != after.LiandongSyncPricing {
+		changed = append(changed, "liandong_sync_pricing")
+	}
 	if before.CustomMenuItems != after.CustomMenuItems {
 		changed = append(changed, "custom_menu_items")
 	}
@@ -546,6 +579,12 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	}
 	if before.AntigravityUserAgentVersion != after.AntigravityUserAgentVersion {
 		changed = append(changed, "antigravity_user_agent_version")
+	}
+	if before.ReasoningEffortFallbackEnabled != after.ReasoningEffortFallbackEnabled {
+		changed = append(changed, "reasoning_effort_fallback_enabled")
+	}
+	if before.ReasoningEffortFallbackDefault != after.ReasoningEffortFallbackDefault {
+		changed = append(changed, "reasoning_effort_fallback_default")
 	}
 	if before.OpenAIRequestTimezoneEnabled != after.OpenAIRequestTimezoneEnabled {
 		changed = append(changed, "openai_request_timezone_enabled")
@@ -706,6 +745,9 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	}
 	if before.ModelPlazaPerformanceEnabled != after.ModelPlazaPerformanceEnabled {
 		changed = append(changed, service.SettingKeyModelPlazaPerformanceEnabled)
+	}
+	if before.ModelPlazaScoresEnabled != after.ModelPlazaScoresEnabled {
+		changed = append(changed, service.SettingKeyModelPlazaScoresEnabled)
 	}
 	if before.ModelPlazaRequireAuth != after.ModelPlazaRequireAuth {
 		changed = append(changed, "model_plaza_require_auth")

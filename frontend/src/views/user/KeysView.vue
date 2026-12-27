@@ -46,8 +46,8 @@
             </div>
           </div>
           <EndpointPopover
-            v-if="publicSettings?.api_base_url || (publicSettings?.custom_endpoints?.length ?? 0) > 0"
-            :api-base-url="publicSettings?.api_base_url || ''"
+            v-if="apiBaseUrl || (publicSettings?.custom_endpoints?.length ?? 0) > 0"
+            :api-base-url="apiBaseUrl"
             :custom-endpoints="publicSettings?.custom_endpoints || []"
           />
           <div v-if="selectedIds.length" class="flex flex-wrap items-center gap-3 text-sm">
@@ -193,10 +193,10 @@
                   v-if="row.group"
                   class="key-group-badge"
                   :truncate="false"
-                  :name="row.group.name"
+                  :name="availableById.get(row.group.id)?.name ?? row.group.name"
                   :platform="row.group.platform"
                   :subscription-type="row.group.subscription_type"
-                  :rate-multiplier="row.group.rate_multiplier"
+                  :rate-multiplier="availableById.get(row.group.id)?.rate_multiplier ?? (appStore.cachedPublicSettings?.subsite_id ? undefined : row.group.rate_multiplier)"
                   :user-rate-multiplier="userGroupRates[row.group.id]"
                   :peak-rate-enabled="row.group.peak_rate_enabled"
                   :peak-start="row.group.peak_start"
@@ -497,7 +497,7 @@
               <button
                 type="button"
                 @click="importToMagpie(row)"
-                :disabled="publicSettingsLoading"
+                :disabled="publicSettingsLoading || ((row.group_ids?.length ?? 0) > 1 && groupPricingLoading)"
                 data-testid="magpie-import-button"
                 class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-600 disabled:opacity-50 dark:hover:bg-blue-900/20 dark:hover:text-blue-400"
                 :title="t('keys.magpieImport.preview')"
@@ -1248,7 +1248,7 @@
     <UseKeyModal
       :show="showUseKeyModal"
       :api-key="selectedKey?.key || ''"
-      :base-url="publicSettings?.api_base_url || ''"
+      :base-url="apiBaseUrl"
       :site-name="publicSettings?.site_name"
       :platform="selectedKey?.group?.platform || null"
       :allow-messages-dispatch="selectedKey?.group?.allow_messages_dispatch || false"
@@ -1258,7 +1258,7 @@
     <CodexQuickConfigModal
       :show="showCodexQuickConfigModal"
       :api-key="selectedKey?.key || ''"
-      :base-url="publicSettings?.api_base_url || ''"
+      :base-url="apiBaseUrl"
       :site-name="publicSettings?.site_name"
       :platform="selectedCodexQuickConfigPlatform"
       @close="closeCodexQuickConfigModal"
@@ -1564,6 +1564,7 @@ const handleBulkUpdated = (succeededIds: number[]) => {
 }
 
 const groups = ref<Group[]>([])
+const availableById = computed(() => new Map(groups.value.map(group => [group.id, group])))
 const loading = ref(false)
 const submitting = ref(false)
 const now = ref(new Date())
@@ -1754,6 +1755,10 @@ const selectedCodexQuickConfigPlatform = computed(() => {
 const copiedKeyId = ref<number | null>(null)
 const groupSelectorKeyId = ref<number | null>(null)
 const publicSettings = ref<PublicSettings | null>(null)
+// White-label settings omit the main gateway. Keep the domain and port the customer used.
+const apiBaseUrl = computed(() =>
+  publicSettings.value?.api_base_url || (publicSettings.value?.subsite_id ? window.location.origin : '')
+)
 const multiGroupEnabled = computed(() => publicSettings.value?.api_key_multi_group_enabled !== false)
 const publicSettingsLoading = ref(true)
 const dropdownRef = ref<HTMLElement | null>(null)
@@ -2511,8 +2516,9 @@ const importToMagpie = (row: ApiKey) => {
   }
   const result = buildMagpieImportLink({
     dashboardOrigin: window.location.origin,
-    baseUrl: settings.api_base_url,
+    baseUrl: apiBaseUrl.value,
     siteName: settings.site_name,
+    groups: groups.value,
     row
   })
   if ('error' in result) {
@@ -2542,7 +2548,7 @@ const importToCcswitch = (row: ApiKey) => {
 }
 
 const executeCcsImport = (row: ApiKey, clientType: CcSwitchClientType) => {
-  const baseUrl = publicSettings.value?.api_base_url || window.location.origin
+  const baseUrl = apiBaseUrl.value || window.location.origin
   const platform = row.group?.platform || 'anthropic'
 
   const usageScript = CC_SWITCH_USAGE_SCRIPT

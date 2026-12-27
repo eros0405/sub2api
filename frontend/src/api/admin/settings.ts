@@ -464,7 +464,80 @@ export interface EmailCodeProtection {
 /**
  * System settings interface
  */
-export interface SystemSettings {
+export interface LiandongMapping {
+  goods_key: string;
+  face: number;
+}
+
+export interface LiandongSettings {
+  liandong_enabled: boolean;
+  liandong_display_name: string;
+  liandong_shop_url: string;
+  liandong_proxy_id: number;
+  liandong_proxy_url: string;
+  liandong_goods_map: LiandongMapping[];
+  liandong_sync_pricing: boolean;
+}
+
+export interface LiandongCredentials {
+  liandong_merchant_token?: string;
+  liandong_clear_merchant_token?: boolean;
+  liandong_merchant_cookie?: string;
+  liandong_clear_merchant_cookie?: boolean;
+}
+
+export interface LiandongCredentialStatus {
+  liandong_merchant_token_configured: boolean;
+  liandong_merchant_cookie_configured: boolean;
+}
+
+export interface LiandongOverride {
+  shop_url?: string;
+  merchant_token?: string;
+  clear_merchant_token?: boolean;
+  merchant_cookie?: string;
+  clear_merchant_cookie?: boolean;
+  proxy_id?: number;
+  proxy_url?: string;
+  goods_map?: LiandongMapping[];
+  sync_pricing?: boolean;
+}
+
+export interface LiandongProbeResult {
+  ok: boolean;
+  status: string;
+  message: string;
+  proxy_mode: string;
+  proxy_summary: string;
+  merchant_ready: boolean;
+  merchant_user?: string;
+  default_fee_payer?: number;
+  channel_id?: number;
+  channel_rate: number;
+  fee_rate: number;
+  faces: number[];
+  prices?: Record<string, number>;
+  shop_products?: Array<{
+    goods_key: string;
+    name: string;
+    price: string;
+    stock: number;
+    minimum: number;
+    contact_format: string;
+    suggested_face?: number;
+  }>;
+  checked_at: string;
+}
+
+export async function probeLiandong(input: LiandongOverride = {}) {
+  return (await apiClient.post<LiandongProbeResult>("/admin/liandong/probe", input)).data;
+}
+
+export async function syncLiandongPricing(input: LiandongOverride = {}) {
+  return (await apiClient.post<{ updated: number }>("/admin/liandong/sync-pricing", input)).data;
+}
+
+export interface SystemSettings extends Partial<LiandongSettings & LiandongCredentialStatus> {
 	excel_bps_enabled: boolean;
 	prism_browser_enabled: boolean;
 	prism_browser_base_url: string;
@@ -860,6 +933,7 @@ export interface SystemSettings {
   model_plaza_enabled: boolean;
   model_plaza_mode?: ModelPlazaMode;
   model_plaza_performance_enabled?: boolean;
+  model_plaza_scores_enabled?: boolean;
   model_plaza_require_auth: boolean;
   model_plaza_description: string;
   model_plaza_usd_to_cny_rate?: number;
@@ -884,7 +958,9 @@ export interface SystemSettings {
   usage_show_cache_rate: boolean;
   usage_show_cache_rate_to_users: boolean;
   usage_show_upstream_response_model_to_users: boolean;
+  sidebar_hidden_menu_items?: string[];
   smart_ops_hidden_menu_items: string[];
+  paofu_ops_enabled?: boolean;
   request_capture_enabled: boolean;
   request_capture_quota_mib: number;
   request_capture_retention_days: number;
@@ -906,7 +982,7 @@ export interface SystemSettings {
   excel_bps_image_ttl_minutes: number;
 }
 
-export interface UpdateSettingsRequest {
+export interface UpdateSettingsRequest extends Partial<LiandongSettings>, LiandongCredentials {
 	excel_bps_enabled?: boolean;
 	prism_browser_enabled?: boolean;
 	prism_browser_base_url?: string;
@@ -1250,6 +1326,7 @@ export interface UpdateSettingsRequest {
   model_plaza_enabled?: boolean;
   model_plaza_mode?: ModelPlazaMode;
   model_plaza_performance_enabled?: boolean;
+  model_plaza_scores_enabled?: boolean;
   model_plaza_require_auth?: boolean;
   model_plaza_description?: string;
   model_plaza_usd_to_cny_rate?: number;
@@ -1273,7 +1350,9 @@ export interface UpdateSettingsRequest {
   usage_show_cache_rate?: boolean;
   usage_show_cache_rate_to_users?: boolean;
   usage_show_upstream_response_model_to_users?: boolean;
+  sidebar_hidden_menu_items?: string[];
   smart_ops_hidden_menu_items?: string[];
+  paofu_ops_enabled?: boolean;
   request_capture_enabled?: boolean;
   request_capture_quota_mib?: number;
   request_capture_retention_days?: number;
@@ -1664,6 +1743,33 @@ export async function updateOpenAIResponseHeaderTimeoutSettings(
   return data;
 }
 
+// ==================== Request failover ====================
+
+/** When a request moves to another account, and how long it may stay silent. */
+export interface RequestFailoverSettings {
+  enabled: boolean;
+  first_output_seconds: number;
+  high_effort_first_output_seconds: number;
+  max_timeout_switches: number;
+}
+
+export async function getRequestFailoverSettings(): Promise<RequestFailoverSettings> {
+  const { data } = await apiClient.get<RequestFailoverSettings>(
+    "/admin/settings/request-failover",
+  );
+  return data;
+}
+
+export async function updateRequestFailoverSettings(
+  settings: RequestFailoverSettings,
+): Promise<RequestFailoverSettings> {
+  const { data } = await apiClient.put<RequestFailoverSettings>(
+    "/admin/settings/request-failover",
+    settings,
+  );
+  return data;
+}
+
 export type OpenAIWebSocketIngressMode = "auto" | "enabled" | "disabled";
 
 export interface OpenAIWebSocketIngressSettings {
@@ -1885,6 +1991,8 @@ export async function resetWebSearchUsage(payload: {
 export const settingsAPI = {
   getSettings,
   updateSettings,
+  probeLiandong,
+  syncLiandongPricing,
   testSmtpConnection,
   sendTestEmail,
   getEmailTemplates,
@@ -1905,6 +2013,8 @@ export const settingsAPI = {
   updateStreamTimeoutSettings,
   getOpenAIResponseHeaderTimeoutSettings,
   updateOpenAIResponseHeaderTimeoutSettings,
+  getRequestFailoverSettings,
+  updateRequestFailoverSettings,
   getOpenAIWebSocketIngressSettings,
   updateOpenAIWebSocketIngressSettings,
   getAccountPerformanceSettings,

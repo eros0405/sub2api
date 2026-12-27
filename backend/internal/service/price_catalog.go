@@ -81,10 +81,11 @@ type catalogLayers struct {
 	Synced   catalogCards               `json:"synced"`
 }
 type priceCatalogRuntime struct {
-	profiles map[string]*CatalogProfile
-	db       *sql.DB
-	revision int64
-	managed  bool
+	requestFields pricingRequestFields
+	profiles      map[string]*CatalogProfile
+	db            *sql.DB
+	revision      int64
+	managed       bool
 }
 
 func (s *PricingService) catalogManaged() bool {
@@ -147,12 +148,17 @@ func (s *PricingService) installPriceCatalog(st *catalogState) {
 			p.operatorProfile = profile
 		}
 	}
+	var fields pricingRequestFields
+	for _, p := range prices {
+		fields.add(p.operatorRule)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if st.Revision <= s.catalog.revision {
 		return
 	}
 	s.pricingData = prices
+	s.catalog.requestFields = fields
 	s.catalog.profiles = st.Active.Profiles
 	s.catalog.managed = true
 	s.catalog.revision = st.Revision
@@ -649,6 +655,8 @@ func (st *catalogState) referenceStatus() []catalogReference {
 
 type catalogRow struct {
 	Model string `json:"model"`
+	// Facts are the automatic specifications, before the profile's own values.
+	Facts ModelFacts `json:"facts"`
 	catalogCard
 }
 
@@ -680,7 +688,9 @@ func (s *PricingService) PriceCatalog(ctx context.Context, billing *BillingServi
 		if profile := st.Active.Profiles[n]; profile != nil {
 			c.Profile = profile
 		}
-		rows = append(rows, catalogRow{n, c})
+		facts := s.automaticModelFacts(n)
+		facts.Scores = nil
+		rows = append(rows, catalogRow{n, facts, c})
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Model < rows[j].Model })
 	return map[string]any{"status": st, "reference_sources": st.referenceStatus(), "reference_urls": defaultCatalogReferences(st.URL), "managed": managed, "rows": rows, "changes": st.changes()}, nil

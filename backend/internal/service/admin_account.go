@@ -138,6 +138,7 @@ var duplicateAccountDiscardedExtraKeys = map[string]struct{}{
 	"openai_compact_checked_at":              {},
 	"openai_compact_last_status":             {},
 	"openai_compact_last_error":              {},
+	CodexVideoReadProbeKey:                   {},
 	"antigravity_credits_overages":           {},
 	"antigravity_force_token_refresh":        {},
 	"antigravity_force_token_refresh_at":     {},
@@ -539,6 +540,9 @@ func buildAccountForCreate(input *CreateAccountInput, accountExtra map[string]an
 	if err := validateOpenAINativeHTTPOptions(input.Platform, input.Type, accountExtra); err != nil {
 		return nil, err
 	}
+	if err := NormalizeUpstreamRoutes(input.Platform, input.Type, input.Credentials, accountExtra); err != nil {
+		return nil, err
+	}
 	if err := ValidateOpenAIRequestTimezoneExtra(input.Platform, accountExtra); err != nil {
 		return nil, err
 	}
@@ -586,7 +590,7 @@ func buildAccountForCreate(input *CreateAccountInput, accountExtra map[string]an
 		Concurrency:              normalizeAccountConcurrency(input.Platform, input.Type, input.Concurrency),
 		Priority:                 input.Priority,
 		Status:                   StatusActive,
-		Schedulable:              (input.initialAutoSchedule == nil || *input.initialAutoSchedule) && input.InitialAdmissionPlan == nil && input.Type != AccountTypeGateway,
+		Schedulable:              !input.SupplierImport && (input.initialAutoSchedule == nil || *input.initialAutoSchedule) && input.InitialAdmissionPlan == nil && input.Type != AccountTypeGateway,
 	}
 	groupSync := input.GroupSyncEnabled != nil && *input.GroupSyncEnabled
 	if groupSync && input.ProbeEnabled != nil && !*input.ProbeEnabled {
@@ -1113,6 +1117,9 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		}
 		normalizedExtra = MergeOpenAICodexTicketExtra(normalizedExtra, account.Extra)
 		normalizedExtra = prepareCodexFingerprintExtraForUpdate(account, normalizedExtra)
+		if err := NormalizeUpstreamRoutes(account.Platform, account.Type, account.Credentials, normalizedExtra); err != nil {
+			return nil, err
+		}
 		account.Extra = normalizedExtra
 		if account.Platform == PlatformAntigravity && wasOveragesEnabled && !account.IsOveragesEnabled() {
 			delete(account.Extra, "antigravity_credits_overages") // 清理旧版 overages 运行态
@@ -1507,6 +1514,15 @@ func (s *adminServiceImpl) UpdateAccountExtra(ctx context.Context, id int64, upd
 			}
 		}
 	}
+	if _, exists := updates[AccountExtraUpstreamRoutes]; exists {
+		account, err := loadAccount()
+		if err != nil {
+			return err
+		}
+		if err := NormalizeUpstreamRoutes(account.Platform, account.Type, account.Credentials, updates); err != nil {
+			return err
+		}
+	}
 	if _, exists := updates[OllamaCloudAllowedModelsExtraKey]; exists {
 		account, err := loadAccount()
 		if err != nil {
@@ -1654,6 +1670,16 @@ func (s *adminServiceImpl) BulkUpdateAccounts(ctx context.Context, input *BulkUp
 		}
 		if input.GroupIDs != nil {
 			if err := validateGatewayAccountGroups(ctx, account, s.groupRepo, *input.GroupIDs); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if _, exists := input.Extra[AccountExtraUpstreamRoutes]; exists {
+		for _, account := range cachedTargets {
+			if account == nil {
+				continue
+			}
+			if err := NormalizeUpstreamRoutes(account.Platform, account.Type, mergeMap(account.Credentials, input.Credentials), input.Extra); err != nil {
 				return nil, err
 			}
 		}

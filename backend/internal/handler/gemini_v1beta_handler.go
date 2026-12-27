@@ -609,6 +609,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 			return
 		}
 	}
+	startRequestFailover(c, h.gatewayService, maxAccountSwitches, stream, SSEPingFormatNone)
 	fs := NewFailoverState(maxAccountSwitches, hasBoundSession)
 	fs.SetBoundAccountID(sessionBoundAccountID)
 	stickyGuard := newStickySessionRollbackGuard(h.gatewayService, sessionKey)
@@ -851,6 +852,12 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 				googleError(c, http.StatusBadGateway, "Unable to forward request to upstream")
 			}
 			reqLog.Error("gemini.forward_failed", zap.Int64("account_id", account.ID), zap.Error(err))
+			return
+		}
+
+		if bridgedImageMissing(c) {
+			// The client gets an error instead of a picture, so there is nothing to bill.
+			reqLog.Info("gemini.bridged_image_missing", zap.Int64("account_id", account.ID))
 			return
 		}
 
