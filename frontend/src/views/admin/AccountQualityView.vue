@@ -104,6 +104,7 @@
         <p class="strict-patrol-note">{{ t('qualityOps.strictPatrol.confirmRoundsHint') }}</p>
         <p class="strict-patrol-note">{{ t('qualityOps.strictPatrol.actionNote') }}</p>
       </div>
+      <AccountProbeMonitor :key="auth.user?.id" />
     </section>
 
     <!-- Existing rule editor moves into a focused drawer instead of shifting both lists. -->
@@ -352,6 +353,7 @@ import { buildQualityRulePatch, copyQualityRuleConfig, qualityRuleFieldValue, qu
 import { DEFAULT_STATE_PROBE_CRON } from '@/utils/intelligenceTest'
 import QualityOwnershipReview from '@/components/admin/operations/QualityOwnershipReview.vue'
 import QualityProbeSchedule from '@/components/admin/operations/QualityProbeSchedule.vue'
+import AccountProbeMonitor from '@/components/admin/operations/AccountProbeMonitor.vue'
 import QualityModelShortcuts from '@/components/admin/operations/QualityModelShortcuts.vue'
 import { qualityAccountStatusOptions, qualityAccountTypeOptions } from '@/utils/qualityAccountFilter'
 import type { AccountListItem, QualityBPSPolicy, QualityJudgeConfig, QualityPolicy, ScheduledTestPlan, ScheduledTestResult } from '@/types'
