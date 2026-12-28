@@ -177,7 +177,18 @@ func openAIEncryptedAttemptBody(body map[string]any) []byte {
 
 // Duplicate JSON keys make parser agreement unsafe (including duplicate error
 // codes and encrypted_content fields). Bound recursion on untrusted errors.
+//
+// The fast path only ever answers "true" for inputs the legacy decoder also
+// accepts; every other input is re-checked by the legacy decoder, so the
+// result is identical to openAIEncryptedJSONUnambiguousLegacy.
 func openAIEncryptedJSONUnambiguous(payload []byte) bool {
+	if openAIEncryptedJSONUnambiguousFast(payload) {
+		return true
+	}
+	return openAIEncryptedJSONUnambiguousLegacy(payload)
+}
+
+func openAIEncryptedJSONUnambiguousLegacy(payload []byte) bool {
 	decoder := json.NewDecoder(bytes.NewReader(payload))
 	decoder.UseNumber()
 	var value func(int) bool
