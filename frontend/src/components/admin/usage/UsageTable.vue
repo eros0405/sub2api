@@ -237,6 +237,7 @@
             @click="showTooltip($event, row)">
             <span class="flex items-center gap-1.5">
               <span class="font-medium text-green-600 dark:text-green-400">${{ row.actual_cost?.toFixed(6) || '0.000000' }}</span>
+              <span v-if="row.discount_original_rate != null" data-testid="usage-discount-marker" class="ml-1 inline-flex rounded bg-emerald-100 px-1 py-px text-[10px] font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">{{ t('usage.discountApplied', { actual: formatMultiplier(row.rate_multiplier), original: formatMultiplier(row.discount_original_rate) }) }}</span>
               <span
                 v-if="showLongContextBadge && row.long_context_billing_applied"
                 data-testid="long-context-billing-marker"
@@ -248,6 +249,7 @@
                 <Icon name="infoCircle" size="xs" class="text-gray-400" />
               </span>
             </span>
+            <span v-if="row.discount_original_rate != null" data-testid="usage-discount-saved" class="mt-0.5 block text-[11px] text-emerald-600 dark:text-emerald-400">{{ t('usage.discountSaved', { amount: discountSaved(row).toFixed(8) }) }}</span>
             <span v-if="showAccountBilling && row.account_rate_multiplier != null" class="mt-0.5 block text-[11px] text-orange-500 dark:text-orange-400">
               A ${{ accountBilled(row).toFixed(6) }}
             </span>
@@ -420,7 +422,7 @@
             <div v-if="tokenTooltipData && tokenTooltipData.cache_ttl_overridden" class="flex items-center justify-between gap-4">
               <span class="text-gray-400 flex items-center gap-1.5">
                 {{ t('usage.cacheTtlOverriddenLabel') }}
-                <span class="inline-flex items-center rounded px-1 py-px text-[10px] font-medium leading-tight bg-rose-500/20 text-rose-400 ring-1 ring-inset ring-rose-500/30">R-{{ tokenTooltipData.cache_creation_1h_tokens > 0 ? '5m' : '1H' }}</span>
+                <span class="inline-flex items-center rounded px-1 py-px text-[10px] font-medium leading-tight bg-rose-500/20 text-rose-400 ring-1 ring-inset ring-rose-500/30">R-{{ tokenTooltipData.cache_creation_1h_tokens > 0 ? '1H' : '5m' }}</span>
               </span>
               <span class="font-medium text-rose-400">{{ tokenTooltipData.cache_creation_1h_tokens > 0 ? t('usage.cacheTtlOverridden1h') : t('usage.cacheTtlOverridden5m') }}</span>
             </div>
@@ -632,6 +634,11 @@ import {
   textInputTokens,
   hasImageInputCost,
 } from '@/utils/imageUsage'
+
+function discountSaved(row: { total_cost?: number | null; discount_original_rate?: number | null; rate_multiplier?: number | null }): number {
+  if (row.discount_original_rate == null) return 0
+  return Math.max(0, (row.discount_original_rate - (row.rate_multiplier ?? 0)) * (row.total_cost ?? 0))
+}
 
 /** Compute the account-billed cost for display: (account_stats_cost ?? total_cost) * rate_multiplier */
 function accountBilled(row: { total_cost?: number | null; account_stats_cost?: number | null; account_rate_multiplier?: number | null }): number {

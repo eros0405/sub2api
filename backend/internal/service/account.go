@@ -313,7 +313,7 @@ func (a *Account) IsSchedulable() bool {
 	if a.IsGateway() || a.Platform == PlatformGateway {
 		return false
 	}
-	if !a.IsActive() || !a.Schedulable || a.PerformancePaused || HasUpstreamCostGuardHold(a.Extra) {
+	if !a.IsActive() || !a.Schedulable || a.PerformancePaused || HasUpstreamCostGuardHold(a.Extra) || HasProviderHold(a.Extra) {
 		return false
 	}
 	now := time.Now()
@@ -348,7 +348,7 @@ func (a *Account) IsSchedulable() bool {
 // 手动 Schedulable 开关:spark 影子拥有独立 spark 配额窗口,母账号 global 429(走 RateLimitResetAt)
 // 不应连坐 spark(否则重新耦合影子架构本应解耦的两条 429 道)。nil receiver 返回 false。
 func (a *Account) IsCredentialUsableForShadow() bool {
-	if a == nil || !a.IsActive() {
+	if a == nil || !a.IsActive() || HasProviderHold(a.Extra) {
 		return false
 	}
 	now := time.Now()
@@ -2130,13 +2130,25 @@ func (a *Account) GetCodingPlanProvider() string {
 		return PlatformKimi
 	case strings.Contains(baseURL, "bigmodel.cn"), strings.Contains(baseURL, "api.z.ai"):
 		return PlatformZhipu
-	case strings.Contains(baseURL, "minimax.io"),
+	case isMiniMaxCNBaseURL(baseURL),
+		strings.Contains(baseURL, "minimax.io"),
 		strings.Contains(baseURL, "minimaxi.com"),
 		strings.Contains(baseURL, "minimax.com"):
 		return PlatformMiniMax
 	default:
 		return ""
 	}
+}
+
+// Match the official mainland API origin before selecting the M Plan probe.
+// A relay may contain the provider name in its path or query.
+func isMiniMaxCNBaseURL(baseURL string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(baseURL))
+	if err != nil || parsed.Scheme != "https" || parsed.User != nil {
+		return false
+	}
+	host := strings.ToLower(parsed.Host)
+	return host == "api.minimax.cn" || host == "api.minimax.cn:443"
 }
 
 func isKimiCodingBaseURL(baseURL string) bool {
