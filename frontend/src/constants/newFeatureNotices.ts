@@ -4,6 +4,8 @@
  * browser; use a new ID to announce the feature again in a later release.
  */
 export const NEW_FEATURE_NOTICES = {
+  profitReconciliation: 'profit-reconciliation-v1',
+  qqbotWebSearch: 'qqbot-web-search-v1',
   webChat: 'web-chat-workbench-v1',
   upstreamRoutes: 'upstream-api-format-routes-20261226',
   supplierPortal: 'supplier-portal-20261225',
@@ -130,6 +132,8 @@ export const NEW_FEATURE_NOTICES = {
   matureProviders: 'mature-provider-operations-initial-announcement',
   matureProviderImport: 'mature-provider-account-import-initial-announcement',
   qqCommunity: 'qq-community-operations-initial-announcement',
+  qqAdVision: 'qq-ad-vision-v1',
+  qqAdvertisingModeration: 'qq-advertising-moderation-20261229',
   qqRewardCoupons: 'qq-reward-coupons-initial-announcement',
   accountOpsMultipleEmails: 'account-ops-multiple-email-recipients',
   accountOpsProviderBalance: 'account-ops-provider-wallet-balance',
@@ -143,9 +147,11 @@ export const NEW_FEATURE_NOTICES = {
   priorityPerformanceScope: 'priority-performance-scope-v1',
   openai409OmitEncryptedHistory: 'openai-409-omit-encrypted-history-beta',
   openaiSameUserContinuation: 'openai-same-user-continuation',
+  openaiPreserveReasoningID: 'openai-preserve-reasoning-id-v1',
   openaiWebSocketIngress: 'openai-websocket-ingress-adaptive-v1',
   openai400OmitEncryptedHistory: 'openai-400-omit-encrypted-history-beta',
   userIdCopy: 'user-id-copy-initial-announcement',
+  accountPerformanceDistribution: 'account-performance-distribution-v1',
   accountAverageCache: 'account-average-cache-initial-announcement',
   pelicanRandomQuestionBank: 'pelican-random-question-bank',
   pelicanQuestionBankEditor: 'pelican-question-bank-editor',
@@ -230,6 +236,7 @@ export const NEW_FEATURE_NOTICES = {
   openaiAutoResetWindows: 'openai-auto-reset-windows-v1',
   providerSharedConcurrency: 'provider-shared-concurrency-v1',
   globalPriceCatalog: 'global-model-price-catalog-v1',
+  benchmarkSync: 'model-benchmarks-sync-v1',
   catalogProfiles: 'catalog-model-profiles-tariffs-v1',
   priceRules: 'catalog-price-rules-v1',
   customUpstream: 'custom-upstream-interfaces-rewrites-v1',

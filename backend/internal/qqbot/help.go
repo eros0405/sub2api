@@ -63,7 +63,7 @@ func helpSystemItems() []helpItem {
 		{action: "channels", label: "渠道状态", description: "查看渠道状态", command: "渠道状态", section: "查询与工具"},
 		{action: "image", label: "生成图片", description: "根据描述生成图片", command: "生图", usage: "生图 图片描述", input: true},
 		{action: "prices", label: "模型价格", description: "查询模型价格", command: "价格", usage: "价格 模型名", input: true},
-		{action: "bind", label: "绑定账号", description: "绑定网站账号", command: "绑定", usage: "绑定 邮箱或绑定码", section: "账号与转账", input: true},
+		{action: "bind", label: "绑定账号", description: "请到网站个人资料页「QQ 群账号绑定」处完成绑定", command: "绑定", usage: "绑定 绑定码", section: "账号与转账", input: true},
 		{action: "transfer", label: "余额转账", description: "申请余额转账", command: "转账", usage: "转账 金额 邮箱", input: true},
 	}
 }
@@ -104,29 +104,33 @@ func helpActionCommand(c Config, action string) (string, bool) {
 }
 
 func helpText(c Config) string {
-	text := "📖 **指令帮助**"
+	var text strings.Builder
+	_, _ = text.WriteString("📖 **指令帮助**")
 	customHeading := false
 	for _, item := range helpItems(c) {
-		section := item.section
-		usage, description := item.command, item.description
-		if item.usage != "" {
+		section, usage := item.section, item.command
+		switch item.action {
+		case "lottery", "prices":
 			usage = item.usage
+		case "image":
+			usage = "生图 描述"
 		}
 		if strings.HasPrefix(item.action, "custom:") {
 			if !customHeading {
 				section = "自定义指令"
 				customHeading = true
 			}
-			usage, description = replyPlainLabel(usage), replyPlainLabel(description)
+			usage = replyPlainLabel(usage)
 		}
 		if section != "" {
-			text += "\n\n**" + section + "**\n"
+			_, _ = text.WriteString("\n**" + section + "**：")
+		} else {
+			_, _ = text.WriteString(" / ")
 		}
-		// Built-in usages are trusted literals. Escaping their optional-argument
-		// brackets makes QQ display the backslashes in the help message.
-		text += "\n- **" + usage + "**：" + description
+		_, _ = text.WriteString(usage)
 	}
-	return text + "\n\n**使用提示**\n\n按钮填入指令后发送；聊天请 @机器人 + 问题。"
+	_, _ = text.WriteString("\n聊天请 @机器人 + 问题")
+	return text.String()
 }
 
 func (s *Service) sendHelp(ctx context.Context, c Config, j Job, arg string) error {
