@@ -127,6 +127,8 @@
           </div>
         </section>
 
+        <TaskPricesEditor v-model="draft.task_prices" :user-id="auth.user?.id" :problem="taskPriceProblem" @sample="trial?.show('request')" />
+
         <section class="space-y-3">
           <h3 class="heading">{{ e('usage') }}</h3>
           <div class="grid gap-2 sm:grid-cols-3" role="radiogroup" :aria-label="e('usage')">
@@ -161,6 +163,10 @@
             <FieldPath v-bind="fieldProps('cached_path')" v-model="draft.usage.cached_path" placeholder="usage.cached_tokens" :hint="e('cachedHint')" />
           </div>
           <p class="hint">{{ e('priceHint') }}</p>
+          <div>
+            <span class="flex items-center gap-2">{{ e('usageProfiles') }} <NewFeatureBadge :notice-id="NEW_FEATURE_NOTICES.customUsageProfiles" :user-id="auth.user?.id" /></span>
+            <CustomUsageProfiles v-model="draft.usage_profiles" class="mt-2" />
+          </div>
         </section>
       </form>
 
@@ -170,7 +176,7 @@
       />
     </div>
     <template #footer>
-      <p v-if="problem || error" role="alert" class="mr-auto min-w-0 text-sm text-red-600 dark:text-red-300" data-testid="api-problem">{{ problem ? t('customUpstream.problems.' + problem.code) : error }}</p>
+      <p v-if="problem || error" role="alert" class="mr-auto min-w-0 text-sm text-red-600 dark:text-red-300" data-testid="api-problem">{{ problem ? t((taskPriceProblem ? 'taskPrices.problems.' : 'customUpstream.problems.') + problem.code) : error }}</p>
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="close">{{ t('common.cancel') }}</button>
       <button type="submit" form="custom-api-form" class="btn btn-primary" :disabled="busy" data-testid="api-save">{{ t(busy ? 'common.saving' : 'common.save') }}</button>
     </template>
@@ -183,9 +189,14 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { CustomApi } from '@/api/admin/customUpstream'
 import BaseDialog from '@/components/common/BaseDialog.vue'
+import NewFeatureBadge from '@/components/common/NewFeatureBadge.vue'
+import { NEW_FEATURE_NOTICES } from '@/constants/newFeatureNotices'
+import { useAuthStore } from '@/stores/auth'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Icon from '@/components/icons/Icon.vue'
 import CustomApiTrial from './CustomApiTrial.vue'
+import TaskPricesEditor from './TaskPricesEditor.vue'
+import CustomUsageProfiles from './CustomUsageProfiles.vue'
 import FieldPath from './FieldPath.vue'
 import type { FieldUse } from './SampleBox.vue'
 import { apiExamples, type ApiExample, type ApiExampleName } from './customApiExamples'
@@ -194,6 +205,7 @@ import {
   type DraftCall, type PathField, type SampleName
 } from './customApiDraft'
 import { guessFields, parseJson, readPath, shownValue, type GuessedFields } from './jsonFields'
+import { TaskPriceDraftProblem } from './taskPriceDraft'
 
 const props = defineProps<{
   /** The interface to edit. Without it a new one starts. */
@@ -207,6 +219,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ save: [api: CustomApi]; close: [] }>()
 const { t } = useI18n()
+const auth = useAuthStore()
 const e = (key: string) => t('customUpstream.editor.' + key)
 
 const start = toApiDraft(props.existing ?? props.copy)
@@ -223,7 +236,7 @@ function nameChanged() {
 }
 function useExample(name: ApiExampleName) {
   const { api, samples: answers }: ApiExample = apiExamples[name]
-  Object.assign(draft, toApiDraft(api), { name: draft.name || api.name || '', disabled: false })
+  Object.assign(draft, toApiDraft(api), { name: draft.name || api.name || '', disabled: false, task_prices: draft.task_prices })
   draft.id = api.id ? suggestId(api.id, props.taken) : ''
   ownId.value = !!api.id && !draft.name
   if (!api.id) nameChanged()
@@ -299,7 +312,8 @@ function classify(value: string, state: 'succeeded' | 'failed') {
 }
 
 const form = ref<HTMLFormElement>()
-const problem = ref<ApiProblem | null>(null)
+const problem = ref<ApiProblem | TaskPriceDraftProblem | null>(null)
+const taskPriceProblem = computed(() => problem.value instanceof TaskPriceDraftProblem ? problem.value : undefined)
 const wrong = (field: string) => problem.value?.field === field ? '!border-red-400' : ''
 watch(draft, () => { problem.value = null })
 async function save() {
@@ -309,8 +323,9 @@ async function save() {
     if (!props.existing && props.taken.includes(api.id)) throw new ApiProblem('basics', 'id', 'id_taken')
     emit('save', api)
   } catch (error) {
-    if (!(error instanceof ApiProblem)) throw error
+    if (!(error instanceof ApiProblem || error instanceof TaskPriceDraftProblem)) throw error
     problem.value = error
+    if (error instanceof TaskPriceDraftProblem) return
     await nextTick()
     const input = form.value?.querySelector<HTMLElement>('.\\!border-red-400')
     input?.closest('details')?.setAttribute('open', '')

@@ -172,6 +172,7 @@ type pricingFollowUpCtxKey struct{}
 
 // WithPricingRequest copies the request fields that active price rules read.
 func (s *BillingService) WithPricingRequest(ctx context.Context, header http.Header, body []byte) context.Context {
+	ctx = s.WithBillingSettlement(ctx)
 	if s == nil || s.pricingService == nil {
 		return ctx
 	}
@@ -204,8 +205,9 @@ func PricingRequestFrom(ctx context.Context) *PricingRequest { return pricingReq
 // PricingTask is what price rules know of an asynchronous task: the request
 // that created it, and when.
 type PricingTask struct {
-	Request   *PricingRequest
-	CreatedAt time.Time
+	Request        *PricingRequest
+	CreatedAt      time.Time
+	customAPIPrice *customAPITaskPrice
 }
 
 // WithPricingTask settles a task by the request that created it. The poll that
@@ -235,6 +237,11 @@ func pricingRequestFrom(ctx context.Context) *PricingRequest {
 func CopyPricingRequest(from, to context.Context) context.Context {
 	if request := pricingRequestFrom(from); request != nil {
 		to = context.WithValue(to, pricingRequestCtxKey{}, request)
+	}
+	if from != nil {
+		if snapshot, ok := from.Value(billingSettlementContextKey{}).(BillingSettlementConfig); ok {
+			to = withBillingSettlement(to, snapshot)
+		}
 	}
 	return copyRequestRewrite(from, to)
 }

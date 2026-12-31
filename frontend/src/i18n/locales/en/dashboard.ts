@@ -1,3 +1,5 @@
+import offerLabels from './plazaOffers'
+
 export default {
   webChat: {
     cc: 'Import to CC Switch',
@@ -436,6 +438,7 @@ export default {
 
   // Usage
   usage: {
+    historyCurrencyUnknown: 'Site credits: historical records have no currency information, so amounts are shown without a currency symbol.',
     troubleshooting: {
       retry: 'Retry',
       title: 'Usage and troubleshooting',
@@ -463,6 +466,7 @@ export default {
     description: 'View and analyze your API usage history',
     costDetails: 'Cost Breakdown',
     discountApplied: 'Rate {actual}x (usage discount, original {original}x)',
+    discountSavedCredits: 'Saved {amount} site credits on this request',
     discountSaved: 'Saved this request ${amount}',
     imageSafetyRejected: 'Generation failed · Safety rejection',
     imageGenerationFailed: 'Generation failed',
@@ -875,6 +879,20 @@ export default {
 
   // Model Plaza (public group/model pricing showcase)
   modelPlaza: {
+    expression: {
+      title: 'Conditional rates', original: 'Original conditional rates', fixed: 'Fixed fee per request', peak: 'Peak', off_peak: 'Off-peak',
+      conditional: 'Conditional tier', variable: 'The final price depends on your request and usage.',
+      notCondition: 'Not ({condition})', outside: 'Outside {period}',
+      clock: { hour: 'Hour', minute: 'Minute', weekday: 'Day of week', month: 'Month', day: 'Day', minute_of_day: 'Time', date: 'Date' }
+    },
+    taskPricing: {
+      title: 'Custom task pricing', estimate: 'Default estimate', usageBased: 'Based on task usage',
+      original: 'Original price · {currency}', groupRate: 'Group rate {rate}×', exchange: '1 {from} = {rate} {to}',
+      formula: 'Formula and billing fields', exampleFact: 'Estimate uses {value}', true: 'Yes', false: 'No',
+      more: '+{count} task routes',
+      hint: 'The API key’s model mapping selects the task price. Final billing uses completed task usage and any applicable discounts or peak rates.',
+      units: { second: 'seconds', count: 'count', token: 'tokens', credit: 'credits', number: 'number', boolean: 'yes / no', enum: 'choice' }
+    },
     rules: {
       title: 'Pricing rules',
       tiers: 'Price tiers',
@@ -912,7 +930,7 @@ export default {
         input: 'Input', output: 'Output', read: 'Cache read', write: 'Cache write',
         write_5m: 'Cache write, 5 min', write_30m: 'Cache write, 30 min', write_1h: 'Cache write, 1 hour', write_12h: 'Cache write, 12 hours',
         image_input: 'Image input', image_cached: 'Image cache read', image_output: 'Image output',
-        audio_input: 'Audio input', audio_cached: 'Audio cache read', audio_output: 'Audio output',
+        audio_input: 'Audio input', audio_cached: 'Audio cache read', audio_output: 'Audio output', storage_per_hour: 'Cache storage per hour',
       },
     },
     performance: {
@@ -930,8 +948,9 @@ export default {
       retry: 'Retry',
       empty: 'No monitoring samples in the last 24 hours',
       missing: 'No data',
-      success_rate: 'Success rate',
-      avg_ttft_ms: 'Avg. TTFT',
+      success_rate: 'Success rate', avg_ttft_ms: 'Avg. TTFT',
+      output_tokens_per_second: 'Throughput', throughputHint: 'Successful output tokens divided by total response time, including time to first token',
+      ttft: 'TTFT', duration: 'Duration', measured: 'On site',
       avg_latency_ms: 'Avg. duration'
     },
     sort: {
@@ -954,8 +973,7 @@ export default {
     facts: {
       title: 'Specifications',
       separator: ', ',
-      modelId: 'Model ID',
-      vendor: 'Vendor',
+      modelId: 'Model ID', vendor: 'Vendor',
       context: 'Context length',
       contextShort: '{count} context',
       inputShort: '{list} input',
@@ -980,6 +998,8 @@ export default {
       effort: 'Reasoning effort',
       defaultEffort: 'Default',
       efforts: { 'non-reasoning': 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Maximum' },
+      bestScores: 'Benchmark highs', measuredShort: 'Last 24h',
+      shortScores: { intelligence: 'Intel.', coding: 'Code', agentic: 'Agent', tokens_per_second: 'tok/s' },
       scoreColumns: { intelligence: 'Intelligence', coding: 'Coding', agentic: 'Agentic', tokens_per_second: 'Output speed (tokens/s)' },
       sourceNote: 'Benchmark version {version}, updated {date}. It does not describe the groups of this site. Model data from',
       successRate: '{rate}% success',
@@ -1015,6 +1035,9 @@ export default {
       videoPrompt: 'Waves gently washing over a beach, slow push-in'
     },
     catalog: {
+      officialNative: 'Official list price',
+      originalCatalog: 'Original catalog price',
+      officialMoreTiers: 'More official tiers in details',
       rulePricing: 'Priced by formula',
       modelDescription: 'Model description',
       supportedEndpoints: 'Supported endpoints',
@@ -1044,20 +1067,15 @@ export default {
       grid: 'Card view',
       table: 'Table view',
       empty: 'No models available',
-      open: 'View group prices for {model}',
+      open: 'View pricing and specs for {model}',
       compare: 'Compare groups',
-      details: 'Price details',
-      modelPrices: 'Model prices',
+      details: 'Model details',
+      pricingAndSpecs: 'Pricing & specs',
+      groupPrices: 'Group prices',
       defaultPrice: 'Default price',
       peakNote: 'Peak multiplier excluded ({window})',
-      imageTokenInput: 'Image input tokens',
-      imageTokenCached: 'Cached image tokens',
-      audioTokenInput: 'Audio input tokens',
-      audioTokenCached: 'Cached audio tokens',
-      audioTokenOutput: 'Audio output tokens',
-      storageTokenHour: 'Cache storage / hour',
+      ...offerLabels,
       ruleHint: 'The cost depends on usage and the pricing formula',
-      imageTokenOutput: 'Image output tokens',
       unscaled: 'Before multipliers',
       defaultUnavailable: 'No global default price',
       offers: 'Groups ({count})'
@@ -1070,11 +1088,13 @@ export default {
     noSearchResult: 'No matching models',
     anonymousHint: 'Sign in to see your exclusive groups and personal rates',
     currency: {
+      settlementRate: 'Billing FX · 1 USD = {rate} CNY',
+      settlementExplanation: 'Group prices are billed in {currency}. USD catalog rates are converted at the billing rate. Official list prices keep their original currency.',
       customerLabel: 'Your reference price: {currency} (discounted)', credits: 'Wallet credits',
       reference: 'Display reference: 1 USD = {rate} CNY',
       explanation: 'Wallet reference value: 1 credit = {value} {currency}. Display currencies are set by this site; official references can vary by platform or model. Check the currency symbols and headings. Display conversion does not change billing or represent your cost after recharge offers.',
       unavailable: 'Conversion settings are unavailable: your prices are in wallet credits and official references are in USD.',
-      minimumCharge: 'Minimum {amount} per request',
+      minimumCharge: 'Minimum {amount} per image',
     },
     filters: {
       platformLabel: 'Platform',

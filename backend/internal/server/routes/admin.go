@@ -69,6 +69,12 @@ func RegisterAdminRoutes(
 		admin.PUT("/supplier-accounts/:id/product", gin.HandlerFunc(stepUpAuth), h.Supplier.AdminAssignRateProduct)
 	}
 	registerQQBotAdminRoutes(admin, h)
+	admin.GET("/weekly-priority", middleware.AdminOnly(), h.Admin.Account.WeeklyPriority)
+	admin.PUT("/weekly-priority", gin.HandlerFunc(stepUpAuth), middleware.AdminOnly(), h.Admin.Account.WeeklyPriority)
+	if h.User != nil {
+		admin.GET("/gift-credits", middleware.AdminOnly(), h.User.AdminGifts)
+		admin.POST("/gift-credits", gin.HandlerFunc(stepUpAuth), middleware.AdminOnly(), h.User.AdminGifts)
+	}
 	if h.Team != nil {
 		admin.GET("/users/:id/team-deposit-review", middleware.AdminOnly(), h.Team.PersonalTransferReview)
 		admin.POST("/users/:id/team-deposit-review", gin.HandlerFunc(stepUpAuth), middleware.AdminOnly(), h.Team.ChangePersonalTransferReview)
@@ -839,6 +845,8 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpA
 		adminSettings.PUT("/astra-routing", h.Admin.Setting.UpdateAstraRouting)
 		adminSettings.GET("", h.Admin.Setting.GetSettings)
 		adminSettings.PUT("", h.Admin.Setting.UpdateSettings)
+		adminSettings.GET("/billing-settlement", h.Admin.Setting.GetBillingSettlement)
+		adminSettings.PUT("/billing-settlement", gin.HandlerFunc(stepUpAuth), h.Admin.Setting.UpdateBillingSettlement)
 		adminSettings.POST("/test-smtp", h.Admin.Setting.TestSMTPConnection)
 		adminSettings.POST("/send-test-email", h.Admin.Setting.SendTestEmail)
 		adminSettings.GET("/email-templates", h.Admin.Setting.ListEmailTemplates)
@@ -1170,6 +1178,7 @@ func registerPluginRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAut
 	{
 		plugins.GET("", h.Admin.Plugin.List)
 		plugins.GET("/:id", h.Admin.Plugin.Get)
+		plugins.POST("/upload/preview", h.Admin.Plugin.Preview)
 		plugins.POST("/upload", gin.HandlerFunc(stepUpAuth), h.Admin.Plugin.Upload)
 		plugins.POST("/:id/enable", gin.HandlerFunc(stepUpAuth), h.Admin.Plugin.Enable)
 		plugins.POST("/:id/disable", gin.HandlerFunc(stepUpAuth), h.Admin.Plugin.Disable)
@@ -1179,6 +1188,8 @@ func registerPluginRoutes(admin *gin.RouterGroup, h *handler.Handlers, stepUpAut
 		plugins.PUT("/:id/config", gin.HandlerFunc(stepUpAuth), h.Admin.Plugin.SaveConfig)
 		plugins.POST("/:id/test", gin.HandlerFunc(stepUpAuth), h.Admin.Plugin.Test)
 		plugins.POST("/:id/ui-session", h.Admin.Plugin.CreateUISession)
+		plugins.GET("/:id/versions", h.Admin.Plugin.ListVersions)
+		plugins.POST("/:id/versions/:version_id/rollback", gin.HandlerFunc(stepUpAuth), h.Admin.Plugin.RollbackVersion)
 	}
 }
 

@@ -328,6 +328,7 @@ type SystemSettings struct {
 	OpenAICodexTicketHarvestProxyURL       string // Codex 292 打票代理 URL；空则回退 yaml/env
 	OpenAICodexTicketStaticProxyURL        string
 	OpenAICodexTicketModels                []string // Codex 292 打票模型列表；缺失时回退 yaml/env
+	RetryMode                              string   // 全局上游重试模式，缺省 safe
 	MinCodexVersion                        string   // codex_cli_only 最低 Codex 引擎版本；空=不检查
 	MaxCodexVersion                        string   // codex_cli_only 最高 Codex 引擎版本；空=不检查
 	CodexCLIOnlyBlacklist                  string   // codex_cli_only 全局黑名单 JSON（[]AllowedClientEntry，OR deny）
@@ -533,6 +534,8 @@ type PublicSettings struct {
 	APIKeyMultiGroupEnabled bool `json:"api_key_multi_group_enabled"`
 
 	// Model Plaza feature (public group/model pricing showcase)
+	BillingSettlementCurrency string `json:"billing_settlement_currency"`
+
 	ModelPlazaEnabled       bool   `json:"model_plaza_enabled"`
 	ModelPlazaMode          string `json:"model_plaza_mode"`
 	ModelPlazaRequireAuth   bool   `json:"model_plaza_require_auth"`

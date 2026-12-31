@@ -245,7 +245,9 @@ type LiteLLMModelPricing struct {
 	operatorProfile                     *CatalogProfile
 	operatorRule                        *catalogRule
 	catalogSource                       string
+	sourceCurrency                      string
 	managedTokenRates                   bool
+	exactModelPrice                     bool
 	domesticLedgerModel                 string   // canonical ID of the reviewed CNY numeric baseline
 	CacheCreationInputTokenCost12h      *float64 `json:"cache_creation_input_token_cost_12h,omitempty"`
 	CacheCreationInputTokenCostExplicit bool     `json:"-"`
@@ -271,7 +273,7 @@ type LiteLLMModelPricing struct {
 	CacheReadInputImageTokenCost        float64  `json:"cache_read_input_image_token_cost"`
 	aliasTarget                         string   // Final catalog key for model-specific billing policies.
 	priceOverrides                      tokenPriceOverrides
-	// CacheStorageCostPerTokenPerHour 显式上下文缓存存储单价（每 token 每小时，USD），一般由定价覆盖文件提供，
+	// CacheStorageCostPerTokenPerHour 显式上下文缓存存储原价（每 Token 每小时），一般由定价覆盖文件提供，
 	// 配置后优先于内置价（见 BillingService.CacheStoragePricePerTokenHour）。
 	CacheStorageCostPerTokenPerHour float64 `json:"cache_storage_cost_per_token_per_hour"`
 
@@ -289,6 +291,7 @@ type PricingRemoteClient interface {
 
 // LiteLLMRawEntry 用于解析原始JSON数据
 type LiteLLMRawEntry struct {
+	SourceCurrency                      string   `json:"source_currency,omitempty"`
 	CacheCreationInputTokenCost12h      *float64 `json:"cache_creation_input_token_cost_12h"`
 	AliasOf                             string   `json:"alias_of,omitempty"`
 	InputCostPerToken                   *float64 `json:"input_cost_per_token"`
@@ -742,6 +745,7 @@ func (s *PricingService) parsePricingData(body []byte) (map[string]*LiteLLMModel
 		pricing := &LiteLLMModelPricing{
 			priceOverrides:        priceOverrides[modelName],
 			aliasTarget:           targets[modelName],
+			sourceCurrency:        catalogCurrencyInput(entry.SourceCurrency),
 			LiteLLMProvider:       entry.LiteLLMProvider,
 			Mode:                  entry.Mode,
 			SupportsPromptCaching: entry.SupportsPromptCaching,
@@ -1361,7 +1365,7 @@ func (s *PricingService) GetModelPricing(modelName string) *LiteLLMModelPricing 
 
 	// 标准化模型名称（同时兼容 "models/xxx"、VertexAI 资源名等前缀）
 	modelLower := strings.ToLower(strings.TrimSpace(modelName))
-	if p := s.pricingData[modelLower]; p != nil && p.catalogSource == "manual" {
+	if p := s.pricingData[modelLower]; p != nil && (p.catalogSource == "manual" || p.exactModelPrice) {
 		return p
 	}
 	lookupCandidates := s.buildModelLookupCandidates(modelLower)
@@ -1384,7 +1388,7 @@ func (s *PricingService) GetModelPricing(modelName string) *LiteLLMModelPricing 
 	// BillingService 剥 tag 二级确定性查价中命中。无 tag 的连字符形态如 Antigravity 的
 	// "gpt-oss-120b-medium" 不在排除内，保持进 OpenAI 链的既有行为。
 	if strings.HasPrefix(lookupCandidates[0], "gpt-") && !strings.Contains(lookupCandidates[0], ":") {
-		if p := s.matchOpenAIModel(lookupCandidates[0]); p != nil && p.operatorRule == nil {
+		if p := s.matchOpenAIModel(lookupCandidates[0]); p != nil && p.operatorRule == nil && !p.exactModelPrice {
 			return p
 		}
 	}
@@ -1406,7 +1410,7 @@ func (s *PricingService) lookupIdentifiedModelPricingLocked(lookupCandidates []s
 		if candidate == "" {
 			continue
 		}
-		if pricing, ok := s.pricingData[candidate]; ok {
+		if pricing, ok := s.pricingData[candidate]; ok && !pricing.exactModelPrice {
 			return pricing
 		}
 	}
@@ -1415,7 +1419,7 @@ func (s *PricingService) lookupIdentifiedModelPricingLocked(lookupCandidates []s
 	// claude-opus-4-5-20251101 -> claude-opus-4.5-20251101
 	for _, candidate := range lookupCandidates {
 		normalized := strings.ReplaceAll(candidate, "-4-5-", "-4.5-")
-		if pricing, ok := s.pricingData[normalized]; ok {
+		if pricing, ok := s.pricingData[normalized]; ok && !pricing.exactModelPrice {
 			return pricing
 		}
 	}
@@ -1431,7 +1435,7 @@ func (s *PricingService) lookupIdentifiedModelPricingLocked(lookupCandidates []s
 	}
 	for key, pricing := range s.pricingData {
 		keyBase := s.extractBaseName(strings.ToLower(key))
-		if keyBase == baseName {
+		if keyBase == baseName && !pricing.exactModelPrice {
 			return pricing
 		}
 	}
@@ -1450,7 +1454,7 @@ func (s *PricingService) GetIdentifiedModelPricing(modelName string) *LiteLLMMod
 	defer s.mu.RUnlock()
 
 	modelLower := strings.ToLower(strings.TrimSpace(modelName))
-	if p := s.pricingData[modelLower]; p != nil && p.catalogSource == "manual" {
+	if p := s.pricingData[modelLower]; p != nil && (p.catalogSource == "manual" || p.exactModelPrice) {
 		return p
 	}
 	if modelLower == "" {
@@ -1798,7 +1802,7 @@ func (s *PricingService) matchByModelFamily(model string) *LiteLLMModelPricing {
 			if matched.name == "opus-5" && (claude.IsOpus55(keyLower) || claude.Claude56ModelID(keyLower) == "claude-opus-5-6") {
 				continue
 			}
-			if strings.Contains(keyLower, pattern) {
+			if strings.Contains(keyLower, pattern) && !pricing.exactModelPrice {
 				logger.LegacyPrintf("service.pricing", "[Pricing] Fuzzy matched %s -> %s", model, key)
 				return pricing
 			}

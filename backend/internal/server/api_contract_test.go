@@ -4,6 +4,7 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"math"
 	"net/http"
@@ -23,6 +24,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestPlazaPerformanceMetricsContract(t *testing.T) {
+	window := service.PlazaPerformanceHour{Success: 10, DurationCount: 10, DurationSum: 20000, OutputTokens: 850}
+	body, err := json.Marshal(window.Summary())
+	require.NoError(t, err)
+	require.JSONEq(t, `{"success_rate":100,"avg_ttft_ms":null,"avg_latency_ms":2000,"output_tokens_per_second":42.5}`, string(body))
+}
+
+func TestGiftAPIContracts(t *testing.T) {
+	// The member projection never exposes the operator or recipient directory.
+	payload, err := json.Marshal(service.GiftPanel{Rows: []service.GiftRow{{ID: -2, UserID: 2, Kind: "compensation", Label: "migration", Amount: "100", Spent: "11", Left: "89", Reclaimed: "0"}}})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"now":"0001-01-01T00:00:00Z","rows":[{"id":-2,"user_id":2,"label":"migration","kind":"compensation","amount":"100","issued_at":"0001-01-01T00:00:00Z","expires_at":null,"closed_at":null,"used":"11","remaining":"89","reclaimed":"0"}]}`, string(payload))
+}
+
 func TestAPIContracts(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -36,6 +51,40 @@ func TestAPIContracts(t *testing.T) {
 		wantStatus int
 		wantJSON   string
 	}{
+		{
+			name:       "GET /api/v1/admin/settings/billing-settlement defaults to legacy USD",
+			method:     http.MethodGet,
+			path:       "/api/v1/admin/settings/billing-settlement",
+			wantStatus: http.StatusOK,
+			wantJSON:   `{"code":0,"message":"success","data":{"billing_settlement_currency":"USD","billing_usd_to_cny_rate":0}}`,
+		},
+		{
+			name:       "PUT /api/v1/admin/settings/billing-settlement enables CNY with a fixed rate",
+			method:     http.MethodPut,
+			path:       "/api/v1/admin/settings/billing-settlement",
+			body:       `{"billing_settlement_currency":"CNY","billing_usd_to_cny_rate":7.24}`,
+			headers:    map[string]string{"Content-Type": "application/json"},
+			wantStatus: http.StatusOK,
+			wantJSON:   `{"code":0,"message":"success","data":{"billing_settlement_currency":"CNY","billing_usd_to_cny_rate":7.24}}`,
+		},
+		{
+			name:       "PUT /api/v1/admin/settings/billing-settlement accepts zero rate in USD mode",
+			method:     http.MethodPut,
+			path:       "/api/v1/admin/settings/billing-settlement",
+			body:       `{"billing_settlement_currency":"USD","billing_usd_to_cny_rate":0}`,
+			headers:    map[string]string{"Content-Type": "application/json"},
+			wantStatus: http.StatusOK,
+			wantJSON:   `{"code":0,"message":"success","data":{"billing_settlement_currency":"USD","billing_usd_to_cny_rate":0}}`,
+		},
+		{
+			name:       "PUT /api/v1/admin/settings/billing-settlement rejects zero rate in CNY mode",
+			method:     http.MethodPut,
+			path:       "/api/v1/admin/settings/billing-settlement",
+			body:       `{"billing_settlement_currency":"CNY","billing_usd_to_cny_rate":0}`,
+			headers:    map[string]string{"Content-Type": "application/json"},
+			wantStatus: http.StatusBadRequest,
+			wantJSON:   `{"code":400,"message":"CNY settlement requires a positive USD to CNY rate","reason":"BILLING_EXCHANGE_RATE_REQUIRED"}`,
+		},
 		{
 			name:       "GET /api/v1/admin/profit-operations/reconciliation",
 			method:     http.MethodGet,
@@ -1100,6 +1149,7 @@ func TestAPIContracts(t *testing.T) {
 					"openai_codex_ticket_harvest_proxy_url": "",
 					"openai_codex_ticket_harvest_proxy_configured": false,
 					"openai_codex_ticket_models": ["gpt-6-astra", "gpt-5.6-sol"],
+					"retry_mode": "safe",
 					"min_codex_version": "",
 					"max_codex_version": "",
 					"codex_cli_only_blacklist": "",
@@ -1216,13 +1266,9 @@ func TestAPIContracts(t *testing.T) {
 					"api_key_multi_group_enabled": true,
  "api_key_group_quality_routing_enabled": false,
  "api_key_group_failover_enabled": false,
-					"model_plaza_enabled": false,
-					"model_plaza_mode": "v1",
-					"model_plaza_performance_enabled": false,
-					"model_plaza_scores_enabled": true,
-					"model_plaza_require_auth": false,
-					"model_plaza_description": "",
-					"model_plaza_usd_to_cny_rate": 7,
+					"model_plaza_enabled": false, "model_plaza_mode": "v1",
+					"model_plaza_performance_enabled": false, "model_plaza_scores_enabled": true,
+					"model_plaza_require_auth": false, "model_plaza_description": "", "model_plaza_usd_to_cny_rate": 7,
 					"model_plaza_currency": {"wallet_currency":"USD","wallet_unit_value":1,"customer_currency":"USD","official_currency":"USD","official_platform_currencies":{},"official_model_currencies":{}},
 					"plugin_management_enabled": false,
 					"support_ticket_enabled": false,
@@ -1560,6 +1606,7 @@ func TestAPIContracts(t *testing.T) {
 					"openai_codex_ticket_harvest_proxy_url": "",
 					"openai_codex_ticket_harvest_proxy_configured": false,
 					"openai_codex_ticket_models": ["gpt-6-astra", "gpt-5.6-sol"],
+					"retry_mode": "safe",
 					"min_codex_version": "",
 					"max_codex_version": "",
 					"codex_cli_only_blacklist": "",
@@ -1662,13 +1709,9 @@ func TestAPIContracts(t *testing.T) {
 					"api_key_multi_group_enabled": true,
  "api_key_group_quality_routing_enabled": false,
  "api_key_group_failover_enabled": false,
-					"model_plaza_enabled": false,
-					"model_plaza_mode": "v1",
-					"model_plaza_performance_enabled": false,
-					"model_plaza_scores_enabled": true,
-					"model_plaza_require_auth": false,
-					"model_plaza_description": "",
-					"model_plaza_usd_to_cny_rate": 7,
+					"model_plaza_enabled": false, "model_plaza_mode": "v1",
+					"model_plaza_performance_enabled": false, "model_plaza_scores_enabled": true,
+					"model_plaza_require_auth": false, "model_plaza_description": "", "model_plaza_usd_to_cny_rate": 7,
 					"model_plaza_currency": {"wallet_currency":"USD","wallet_unit_value":1,"customer_currency":"USD","official_currency":"USD","official_platform_currencies":{},"official_model_currencies":{}},
 					"plugin_management_enabled": false,
 					"support_ticket_enabled": false,
@@ -1931,6 +1974,8 @@ func newContractDeps(t *testing.T) *contractDeps {
 	v1Admin.GET("/collaboration/pending-count", ops.PendingCount)
 	v1Admin.GET("/subsites/:id/ops-groups", ops.OpsGroups)
 	v1Admin.GET("/settings", adminSettingHandler.GetSettings)
+	v1Admin.GET("/settings/billing-settlement", adminSettingHandler.GetBillingSettlement)
+	v1Admin.PUT("/settings/billing-settlement", adminSettingHandler.UpdateBillingSettlement)
 	v1Admin.POST("/accounts/bulk-update", adminAccountHandler.BulkUpdate)
 
 	return &contractDeps{
@@ -3284,7 +3329,9 @@ func (r *stubSettingRepo) Set(ctx context.Context, key, value string) error {
 func (r *stubSettingRepo) GetMultiple(ctx context.Context, keys []string) (map[string]string, error) {
 	out := make(map[string]string, len(keys))
 	for _, key := range keys {
-		out[key] = r.all[key]
+		if value, exists := r.all[key]; exists {
+			out[key] = value
+		}
 	}
 	return out, nil
 }

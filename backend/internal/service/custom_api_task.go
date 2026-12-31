@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strconv"
 	"time"
@@ -34,8 +35,10 @@ type CustomAPITask struct {
 // CustomAPITaskData is what settlement needs of the request that created the
 // task. It has no prompt and no key.
 type CustomAPITaskData struct {
+	HoldID         string                `json:"hold_id,omitempty"`
 	Parts          map[string]string     `json:"parts,omitempty"`
 	Meter          CustomAPIMeter        `json:"meter"`
+	UsageSnapshot  *CustomAPIUsage       `json:"usage_snapshot,omitempty"`
 	Result         string                `json:"result,omitempty"`
 	OriginalModel  string                `json:"original_model,omitempty"`
 	Endpoint       string                `json:"endpoint,omitempty"`
@@ -45,6 +48,7 @@ type CustomAPITaskData struct {
 	SessionID      string                `json:"session_id,omitempty"`
 	SubscriptionID int64                 `json:"subscription_id,omitempty"`
 	Request        *PricingRequest       `json:"request,omitempty"`
+	Pricing        json.RawMessage       `json:"pricing,omitempty"`
 	AgentPricing   *AgentBillingSnapshot `json:"agent_pricing,omitempty"`
 	FundingLeaseID string                `json:"funding_lease_id,omitempty"`
 	QuotaPlatform  string                `json:"quota_platform,omitempty"`
@@ -132,7 +136,7 @@ func (s *CustomUpstreamService) ObserveTask(ctx context.Context, api *CustomAPIR
 	state, message := CustomTaskFailed, firstNonEmpty(reading.Error, reading.Status)
 	if reading.State == CustomTaskSucceeded {
 		state, message = CustomTaskSucceeded, ""
-		if data.Meter = api.Measure(data.Meter, answer); !data.Meter.Measured() {
+		if data.Meter = api.MeasureSnapshot(data.UsageSnapshot, data.Meter, answer); !data.Meter.Measured() {
 			state, message = CustomTaskUnpriced, "The answer has no usage at the configured fields."
 		}
 	}
@@ -161,6 +165,10 @@ func (s *CustomUpstreamService) TaskAccount(ctx context.Context, task *CustomAPI
 // Settlement prepares the charge of a succeeded task from what was saved when
 // it was created. Nothing of the call that found it finished counts.
 func (s *CustomUpstreamService) Settlement(ctx context.Context, task *CustomAPITask) (*OpenAIRecordUsageInput, error) {
+	price, err := customAPITaskPriceFromData(task)
+	if err != nil {
+		return nil, err
+	}
 	key, deleted, err := s.tasks.Key(ctx, task.APIKeyID)
 	if err != nil {
 		return nil, err
@@ -196,7 +204,7 @@ func (s *CustomUpstreamService) Settlement(ctx context.Context, task *CustomAPIT
 	}
 	result := CustomAPIResult(task.Model, task.UpstreamModel, task.Data.Meter)
 	result.RequestID = task.BillingRequestID()
-	result.PricingTask = &PricingTask{Request: task.Data.Request, CreatedAt: task.CreatedAt}
+	result.PricingTask = &PricingTask{Request: task.Data.Request, CreatedAt: task.CreatedAt, customAPIPrice: price}
 	result.Duration = time.Since(task.CreatedAt)
 	if task.FinishedAt != nil {
 		result.Duration = task.FinishedAt.Sub(task.CreatedAt)
@@ -207,8 +215,12 @@ func (s *CustomUpstreamService) Settlement(ctx context.Context, task *CustomAPIT
 		UserAgent: task.Data.UserAgent, IPAddress: task.Data.IP, SessionID: task.Data.SessionID,
 		RequestPayloadHash: HashUsageRequestPayload([]byte(result.RequestID)),
 		QuotaPlatform:      task.Data.QuotaPlatform, PricingAt: task.CreatedAt,
-		ChannelUsageFields: ChannelUsageFields{OriginalModel: firstNonEmpty(task.Data.OriginalModel, task.Model), ChannelMappedModel: task.Model},
+		ChannelUsageFields: customAPITaskChannelUsageFields(task),
 	}, nil
+}
+
+func customAPITaskChannelUsageFields(task *CustomAPITask) ChannelUsageFields {
+	return ChannelUsageFields{OriginalModel: firstNonEmpty(task.Data.OriginalModel, task.Model), ChannelMappedModel: task.Model}
 }
 
 func (s *CustomUpstreamService) CloseTask(ctx context.Context, task *CustomAPITask) error {

@@ -63,7 +63,7 @@
         <button type="button" class="shrink-0 rounded p-0.5" :aria-label="t('common.close')" @click="missing = ''"><Icon name="x" size="sm" /></button>
       </div>
       <PlazaCatalogResults
-        v-if="filtered.length" :entries="visible" :view="view" :unit="unit"
+        v-if="filtered.length" :show-scores="!!scoreSource" :entries="visible" :view="view" :unit="unit"
         :price-display="priceDisplay" :performance-enabled="performanceEnabled" @open="openDetails"
       />
       <div v-else class="rounded-2xl border border-dashed border-gray-300 py-16 text-center text-sm text-gray-500 dark:border-dark-600 dark:text-dark-300">
@@ -71,7 +71,7 @@
         <p>{{ t(entries.length ? 'modelPlaza.noSearchResult' : 'modelPlaza.catalog.empty') }}</p>
         <button v-if="active" type="button" class="reset mt-3" @click="reset">{{ t('common.reset') }}</button>
       </div>
-      <p v-if="filtered.length && scoreSource && scoreSorts.includes(sort)" class="text-xs text-gray-500 dark:text-dark-300" data-score-credit>
+      <p v-if="filtered.length && scoreSource && (scoreSorts.includes(sort) || visible.some(item => item.facts?.scores?.length))" class="text-xs text-gray-500 dark:text-dark-300" data-score-credit>
         {{ t('modelPlaza.facts.sourceNote', { version: scoreSource.version, date: scoreSource.updated }) }}
         <a :href="scoreSource.url" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">{{ scoreSource.name }}</a>
       </p>
@@ -83,13 +83,36 @@
     </div>
 
     <BaseDialog
-      :show="!!selected" :title="selected?.offers[0]?.model.profile?.display_name || selected?.name || ''" placement="right" width="extra-wide"
+      :show="!!selected" :title="profile?.display_name || selected?.name || ''" placement="right" width="extra-wide"
       close-on-click-outside content-class="[overflow-wrap:anywhere]" body-class="flex min-h-0 flex-col !overflow-hidden !p-0" @close="closeDetails"
     >
+      <template #header="{ titleId }">
+        <div v-if="selected" class="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+          <PlazaModelIcon badge :platform="selected.platform" :vendor="selected.vendor" :icon="profile?.icon" />
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1">
+              <h3 :id="titleId" class="truncate text-lg font-semibold tracking-tight sm:text-xl" :title="profile?.display_name || selected.name">
+                {{ profile?.display_name || selected.name }}
+              </h3>
+              <button type="button" class="detail-action" data-copy-model :aria-label="t('modelPlaza.table.copyModelId', { model: selected.name })" @click="copyToClipboard(selected.name)">
+                <Icon name="copy" size="sm" />
+              </button>
+            </div>
+            <div class="flex items-center gap-1.5 text-xs text-gray-500 dark:text-dark-300">
+              <span class="truncate">{{ selected.vendor || platformLabel(selected.platform) }}</span>
+              <span aria-hidden="true">·</span>
+              <span class="shrink-0">{{ t('modelPlaza.catalog.offers', { count: selected.offers.length }) }}</span>
+              <span v-if="profile?.status === 'preview'" class="shrink-0 text-amber-600 dark:text-amber-300">{{ t('modelPlaza.catalog.previewStatus') }}</span>
+            </div>
+          </div>
+          <button type="button" class="detail-action" data-plaza-share :title="t('modelPlaza.share.model')" :aria-label="t('modelPlaza.share.model')" @click="shareModel">
+            <Icon name="link" size="sm" /><span class="max-sm:hidden">{{ t('modelPlaza.share.button') }}</span>
+          </button>
+        </div>
+      </template>
       <PlazaModelDetails
         v-if="selected" :key="selected.key" v-model:tab="tab" :entry="selected" :initial-group="focusGroup"
         :performance-enabled="performanceEnabled" :price-display="priceDisplay" :token-unit="unit" :score-source="scoreSource"
-        @share="shareModel"
       />
     </BaseDialog>
   </div>
@@ -106,6 +129,7 @@ import { platformLabel } from '@/utils/platformColors'
 import type { PlazaPriceDisplay } from '@/utils/plazaCurrency'
 import PlazaCatalogFilters from './PlazaCatalogFilters.vue'
 import PlazaCatalogResults from './PlazaCatalogResults.vue'
+import PlazaModelIcon from './PlazaModelIcon.vue'
 import PlazaModelDetails from './PlazaModelDetails.vue'
 import { useClipboard } from '@/composables/useClipboard'
 import type { ModelScoreSource } from '@/api/modelPlaza'
@@ -183,13 +207,14 @@ const opened = ref(initial.model)
 const tab = ref(initial.tab)
 const focusGroup = ref<number>()
 
-function openDetails(entry: CatalogEntry, groupId?: number) {
+function openDetails(entry: CatalogEntry, groupId?: number, showStatus = false) {
   focusGroup.value = groupId
-  tab.value = groupId != null && props.performanceEnabled ? 'status' : 'prices'
+  tab.value = showStatus && props.performanceEnabled ? 'status' : 'prices'
   opened.value = modelLink(entry)
 }
 
 function closeDetails() {
+  focusGroup.value = undefined
   opened.value = ''
   tab.value = ''
 }
@@ -210,6 +235,10 @@ const visible = computed(() => filtered.value.slice((page.value - 1) * pageSize,
 const selected = computed(() => opened.value ? filtered.value.find(entry => modelLink(entry) === opened.value) ?? null : null)
 const missing = ref(initial.model && !selected.value ? initial.model.slice(initial.model.indexOf('/') + 1) : '')
 
+const profile = computed(() => {
+  const offers = selected.value?.offers
+  return (offers?.find(o => o.group.id === focusGroup.value) ?? offers?.[0])?.model.profile
+})
 const state = () => ({
   search: search.value, filters: filters.value, sort: sort.value, unit: unit.value, view: view.value,
   model: selected.value ? opened.value : '', tab: tab.value
@@ -237,6 +266,7 @@ watch(query, next => {
   sort.value = usableSort(wanted.sort)
   unit.value = wanted.unit
   view.value = wanted.view
+  if (opened.value !== wanted.model) focusGroup.value = undefined
   opened.value = wanted.model
   tab.value = wanted.tab
 })
@@ -275,6 +305,9 @@ function changePage(next: number) {
 </script>
 
 <style scoped>
+.detail-action {
+  @apply inline-flex shrink-0 items-center gap-1 rounded-lg p-2 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-dark-300 dark:hover:bg-dark-700 dark:hover:text-white;
+}
 .switcher {
   @apply inline-flex rounded-lg border border-gray-200 bg-gray-100 p-0.5 dark:border-dark-700 dark:bg-dark-900;
 }
